@@ -118,7 +118,7 @@
   </div>
   {% if has_team %}
   <div class="team-bento">
-    <!-- My Team â€” only for someone people actually report to -->
+    <!-- My Team - only for someone people actually report to -->
     <div class="team-roster" id="team-roster">
       <section class="personal-card">
         <header><h2>My Team</h2><a href="{% url 'team-analytics' %}">Team analytics</a></header>
@@ -204,7 +204,7 @@
       </div>
     </section>
     <section class="personal-card" id="company-absent-today">
-      <header><h2>Absent Today · All companies</h2><small>{{ absent_employees_today|length }} without punch-in</small></header>
+      <header><h2>Absent Today - All companies</h2><small>{{ absent_employees_today|length }} without punch-in</small></header>
       <div class="dashboard-team-list table-responsive"><table class="table table-sm mb-0">
         <thead><tr><th>Employee</th><th>Company</th><th>Department</th><th>Remarks</th></tr></thead>
         <tbody>{% for row in absent_employees_today %}<tr><td>{{ row.employee.first_name }} {{ row.employee.last_name }}</td>

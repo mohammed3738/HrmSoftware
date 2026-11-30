@@ -261,7 +261,7 @@ class EmployeeDashboardTest(TestCase):
         )
         Attendance.objects.create(employee=absent_colleague, date=date.today(), status="Absent", status_overridden=True)
 
-        # Absentees of every company in the group are listed, not only this one.
+        # Absentees of every company in the group are listed, not only direct reports.
         other_branch = Branch.objects.create(branch_name="Other Branch")
         other_company_employee = Employee.objects.create(
             company=other_company, branch=other_branch,
@@ -280,10 +280,11 @@ class EmployeeDashboardTest(TestCase):
         resp = self.client.get(reverse("employee-dashboard"))
         codes = [a.employee.employee_code for a in resp.context["absent_employees_today"]]
         self.assertIn("EDT002", codes)
-        self.assertNotIn(absent_colleague.pk, [a.employee.pk for a in resp.context["team_absences_today"]])
+        self.assertIn("OTH001", codes)
         absent_colleague.manager = self.employee
         absent_colleague.save(update_fields=["manager"])
         resp = self.client.get(reverse("employee-dashboard"))
         codes = [a.employee.employee_code for a in resp.context["absent_employees_today"]]
         self.assertIn("EDT002", codes)
         self.assertIn("OTH001", codes)
+        self.assertIn(absent_colleague.pk, [a.employee.pk for a in resp.context["team_absences_today"]])

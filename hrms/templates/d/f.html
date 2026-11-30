@@ -214,7 +214,6 @@
             <a href="{% url 'payroll-run-list' %}?status=draft{% if dashboard_company %}&amp;company={{ dashboard_company.pk }}{% endif %}" class="bg-label-warning"><strong>{{ draft_run_count }}</strong>Draft Runs</a>
             <a href="{% url 'payroll-run-list' %}?status=finalized{% if dashboard_company %}&amp;company={{ dashboard_company.pk }}{% endif %}" class="bg-label-success"><strong>{{ finalized_run_count }}</strong>Finalized</a>
           </div>
-
           {% if not request.user|can_see_pay %}{# TEMPORARY: salary structure is Admin / Super Admin only #}
           {% elif employees_without_salary %}
           <div class="alert alert-warning py-2 px-3 small mb-0">

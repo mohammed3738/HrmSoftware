@@ -4357,6 +4357,11 @@ def team_analytics(request):
     return dashboard_report(request, "team")
 
 
+def _latest_employee_leave_balance(employee):
+    return (LeaveBalance.objects.filter(employee=employee)
+            .order_by(F("period_to_date").desc(nulls_last=True), "-pk").first())
+
+
 def _upcoming_employee_holidays(employee, today):
     payroll_settings = PayrollSettings.objects.filter(company=employee.company).first()
     branch_specific = getattr(payroll_settings, "branch_specific_holidays", True) if payroll_settings else True

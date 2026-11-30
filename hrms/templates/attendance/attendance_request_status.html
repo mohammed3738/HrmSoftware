@@ -2,7 +2,7 @@
 {% block body %}
 <div class="container-xxl container-p-y atlas-personal">
   <header class="personal-heading"><div><h1>{% if can_see_all_requests %}Attendance Correction Requests List{% else %}My Correction Requests{% endif %}</h1></div>
-    <a class="personal-pill" href="{% url 'comp_off_requests_list' %}">Comp-off requests</a></header>
+    <a class="personal-pill" href="{% url 'employee-request-history' 'comp-off' %}">Comp-off requests</a></header>
   <section class="personal-card">
     <form method="GET" class="row g-2 align-items-end mb-3">
             <div class="col-md-3">
@@ -35,7 +35,7 @@
                 <button type="submit" class="btn btn-sm btn-primary mt-auto">
                     <i class="ri-filter-2-line me-1"></i> Filter
                 </button>
-                <a class="btn btn-sm btn-outline-secondary" href="{% url 'attendance_correction_requests_list' %}">Reset</a>
+                <a class="btn btn-sm btn-outline-secondary" href="{% url 'employee-request-history' 'correction' %}">Reset</a>
             </div>
         </form>
     <nav class="request-filters" aria-label="Filter by request status">

@@ -4428,12 +4428,19 @@ def employee_request_history(request, kind, pk=None):
     employee = getattr(request.user, "employee_profile", None)
     reports = Employee.objects.none()
     own = Employee.objects.filter(user=request.user)
+    can_view_all = bool(
+        request.user.is_superuser or request.user.is_staff
+        or is_admin(request.user) or is_super_admin(request.user)
+    )
     if employee:
         reports = Employee.objects.filter(Q(manager=employee) | Q(reporting_person=employee)).exclude(pk=employee.pk)
-    scope = request.GET.get("scope", "self")
-    if scope not in {"self", "team"}:
+    scope = request.GET.get("scope", "all" if can_view_all else "self")
+    if scope not in {"self", "team", "all"}:
         raise Http404("Unknown request scope.")
-    groups = _employee_request_groups(reports if scope == "team" else own)
+    if scope == "all" and not can_view_all:
+        raise Http404("Unknown request scope.")
+    scoped_employees = Employee.objects.all() if scope == "all" else (reports if scope == "team" else own)
+    groups = _employee_request_groups(scoped_employees)
     if kind not in groups:
         raise Http404("Unknown request type.")
     label, records, day_field = groups[kind]
@@ -4478,7 +4485,8 @@ def employee_request_history(request, kind, pk=None):
                 visible[event.target_id].decisions.append(event)
     return render(request, "employee/request_history.html", {
         "kind": kind, "label": label, "focused": pk is not None,
-        "scope": scope, "has_reports": reports.exists(), "status": status, "month": month,
+        "scope": scope, "has_reports": reports.exists(), "can_view_all": can_view_all,
+        "status": status, "month": month,
         "types": [(key, group[0]) for key, group in groups.items()],
         "page": page,
     })

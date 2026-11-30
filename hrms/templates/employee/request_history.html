@@ -9,7 +9,7 @@
       {% for key, name in types %}<a href="{% url 'employee-request-history' key %}{% querystring page=None %}" {% if kind == key %}aria-current="page"{% endif %}>{{ name }}</a>{% endfor %}
     </nav>
     <form method="get" action="{% url 'employee-request-history' kind %}" class="d-flex flex-wrap gap-3 align-items-end my-3">
-      <label>Whose requests<select name="scope" class="form-select"><option value="self">My requests</option>{% if has_reports or scope == "team" %}<option value="team" {% if scope == "team" %}selected{% endif %}>My direct reports</option>{% endif %}</select></label>
+      <label>Whose requests<select name="scope" class="form-select"><option value="self" {% if scope == "self" %}selected{% endif %}>My requests</option>{% if has_reports or scope == "team" %}<option value="team" {% if scope == "team" %}selected{% endif %}>My direct reports</option>{% endif %}{% if can_view_all %}<option value="all" {% if scope == "all" %}selected{% endif %}>All accessible requests</option>{% endif %}</select></label>
       <label>Request month<input type="month" name="month" value="{{ month }}" class="form-control"></label>
       <label>Status<select name="status" class="form-select"><option value="">All statuses</option>
         <option value="pending" {% if status == "pending" %}selected{% endif %}>Pending</option>

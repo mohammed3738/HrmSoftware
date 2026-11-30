@@ -3,7 +3,7 @@
 <div class="container-xxl flex-grow-1 container-p-y">
   <header class="personal-heading">
     <h1>{% if can_see_all_requests %}Comp-Off Requests{% else %}My Comp-Off Requests{% endif %}</h1>
-      <div class="atlas-actions"><a class="personal-pill" href="{% url 'attendance_correction_requests_list' %}">Attendance corrections</a>
+      <div class="atlas-actions"><a class="personal-pill" href="{% url 'employee-request-history' 'correction' %}">Attendance corrections</a>
       {% if can_import_compoff %}
       <button type="button" class="btn btn-sm btn-outline-primary mb-2" data-bs-toggle="modal" data-bs-target="#importCompoffModal">
         <i class="ri-upload-2-line me-1"></i> Import from Excel
@@ -45,7 +45,7 @@
           <button type="submit" class="btn btn-sm btn-primary mt-auto">
               <i class="ri-filter-2-line me-1"></i> Filter
           </button>
-          <a class="btn btn-sm btn-outline-secondary" href="{% url 'comp_off_requests_list' %}">Reset</a>
+          <a class="btn btn-sm btn-outline-secondary" href="{% url 'employee-request-history' 'comp-off' %}">Reset</a>
       </div>
     </form>
 

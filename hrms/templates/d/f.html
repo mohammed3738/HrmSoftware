@@ -503,7 +503,7 @@
       <div class="card h-100">
         <div class="card-header d-flex justify-content-between align-items-center pb-1">
           <h6 class="mb-0"><i class="ri-time-line me-1 text-info"></i> Pending Comp-Off Requests</h6>
-          <a href="{% url 'comp_off_requests_list' %}" class="btn btn-sm btn-outline-info action-btn">View All</a>
+          <a href="{% url 'employee-request-history' 'comp-off' %}?scope=all" class="btn btn-sm btn-outline-info action-btn">View All</a>
         </div>
         {% if compoff_requests %}
         <div class="d-flex align-items-center gap-2 px-3 pt-2">
@@ -561,7 +561,7 @@
       <div class="card h-100">
         <div class="card-header d-flex justify-content-between align-items-center pb-1">
           <h6 class="mb-0"><i class="ri-edit-box-line me-1 text-danger"></i> Pending Corrections</h6>
-          <a href="{% url 'attendance_correction_requests_list' %}" class="btn btn-sm btn-outline-danger action-btn">View All</a>
+          <a href="{% url 'employee-request-history' 'correction' %}?scope=all" class="btn btn-sm btn-outline-danger action-btn">View All</a>
         </div>
         {% if correction_requests %}
         <div class="d-flex align-items-center gap-2 px-3 pt-2">

@@ -92,7 +92,7 @@
       <dd>{{ total_left }}</dd>
     </div>
   </dl>
-  {% include 'announcements/_banner.html' %}
+  {% include 'announcements/_popup.html' %}
 
   <!-- ── Pending onboarding ───────────────────────────────────────── -->
   {% if show_people_panels or show_change_approvals and pending_change_requests %}
@@ -112,7 +112,7 @@
             <a href="{% url 'employee_list' %}?onboarding=pending{% if dashboard_company %}&amp;company={{ dashboard_company.pk }}{% endif %}" class="small">{% if pending_onboarding_total > pending_onboarding|length %}View all {{ pending_onboarding_total }}{% else %}View all{% endif %}</a>
           </div>
         </header>
-        <div class="table-responsive pending-table-scroll">
+        <div class="table-responsive pending-table-scroll" data-atlas-more="8" data-atlas-more-title="Pending onboarding">
           <table class="table table-sm table-hover table-stack mb-0">
             <thead class="table-light">
               <tr>
@@ -173,7 +173,7 @@
           <h2><i class="ri-money-rupee-circle-line me-1 text-success"></i> Payroll Runs</h2>
           <a href="{% url 'payroll-run-list' %}{% if dashboard_company %}?company={{ dashboard_company.pk }}{% endif %}">View All</a>
         </header>
-        <div class="table-responsive">
+        <div class="table-responsive" data-atlas-more="6" data-atlas-more-title="Payroll runs">
           <table class="table table-sm table-hover table-stack mb-0">
             <thead class="table-light">
               <tr><th>Month</th><th>Company</th><th>Period</th><th>Status</th><th class="text-end">Action</th></tr>
@@ -307,16 +307,11 @@
         <div class="col-12">
           <section class="personal-card" id="department-distribution">
             <header><h2>Department Distribution</h2><small>{{ total_active }} active employee{{ total_active|pluralize }}</small></header>
-            {% for d in dept_data|slice:":8" %}
+            <div data-atlas-more="8" data-atlas-more-title="Department distribution">
+            {% for d in dept_data %}
               {% include "dashboard/_department_count.html" with label=d.department count=d.count %}
             {% endfor %}
-            {% if dept_data|length > 8 %}
-              <details class="department-overflow"><summary>More departments ({{ dept_data|length|add:"-8" }})</summary>
-                {% for d in dept_data|slice:"8:" %}
-                  {% include "dashboard/_department_count.html" with label=d.department count=d.count %}
-                {% endfor %}
-              </details>
-            {% endif %}
+            </div>
             {% if unassigned_department_count %}
               {% include "dashboard/_department_count.html" with label="No department assigned" count=unassigned_department_count %}
             {% elif not total_active %}<p>No active employees in this selection.</p>{% endif %}
@@ -338,7 +333,7 @@
             <select class="form-select form-select-sm"><option value="">All remarks</option><option>No punch</option><option>On leave</option></select>
           </label>
         {% endif %}
-        <div class="table-responsive dashboard-team-list">
+        <div class="table-responsive dashboard-team-list" data-atlas-more="8" data-atlas-more-title="Absent today">
           <table class="table table-sm table-hover table-stack mb-0">
             <thead class="table-light">
               <tr>
@@ -697,7 +692,7 @@
         </div>
         <div class="card-body">
           {% if upcoming_offboarding %}
-          <ul class="list-unstyled mb-0">
+          <ul class="list-unstyled mb-0" data-atlas-more="5" data-atlas-more-title="Upcoming offboarding">
             {% for ob in upcoming_offboarding %}
             <li class="d-flex align-items-center gap-3 mb-3">
               {% include "employee/_dashboard_avatar.html" with person=ob.employee only %}
@@ -727,7 +722,7 @@
     <div class="personal-line">Branches staffed<b>{{ hr_summary.branch_count }}</b></div>
     <div class="personal-line">Departments staffed<b>{{ hr_summary.department_count }}</b></div></section>{% endif %}
     {% if request.user|has_feature:"audit_log:view" %}<section class="personal-card"><header><h2>Recent activity</h2><a href="{% url 'audit-log' %}">Audit log</a></header>
-    {% for entry in dashboard_audit %}<div class="personal-line"><b>{{ entry.get_action_display }}</b><small>{{ entry.created_at|date:"j M H:i" }}</small></div>{% empty %}<p>No recent audit events in scope.</p>{% endfor %}</section>{% endif %}
+    <div data-atlas-more="5">{% for entry in dashboard_audit %}<div class="personal-line"><b>{{ entry.get_action_display }}</b><small>{{ entry.created_at|date:"j M H:i" }}</small></div>{% empty %}<p>No recent audit events in scope.</p>{% endfor %}</div></section>{% endif %}
     {% if latest_sync %}<section class="personal-card"><header><h2>Biometric sync</h2><a href="{% url 'biometric-sync' %}">Details</a></header>
     <strong>{{ latest_sync.get_status_display }}</strong><p>{{ latest_sync.started_at|date:"j M H:i" }} &middot; {{ latest_sync.punches_stored }} punches stored</p></section>{% endif %}
   </div>
@@ -1354,6 +1349,11 @@ function rejectLeave(id) {
   const empty = document.querySelector("#absent-today [data-empty-remarks]");
   filter.hidden = false;
   filter.querySelector("select").addEventListener("change", ({target}) => {
+    // Filtering has to consider every row, not just the first page the
+    // "View more" collapse left on the card, so retire the collapse here.
+    document.querySelectorAll("#absent-today .atlas-more-hidden")
+      .forEach(row => row.classList.remove("atlas-more-hidden"));
+    document.querySelector("#absent-today .atlas-more-trigger")?.remove();
     let visible = 0;
     for (const row of rows) {
       row.hidden = Boolean(target.value && row.dataset.remark !== target.value);

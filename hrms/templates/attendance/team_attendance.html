@@ -1,0 +1,89 @@
+{% extends "base2.html" %}
+{% load custom_filters %}
+{% block title %}Team attendance{% endblock %}
+{% block body %}
+{% comment %}
+Attendance for the people under the signed-in approver's reporting line. Open
+to any reporting person, HOD or not, and scoped to their own team by the view
+-- see website/views.py team_attendance.
+{% endcomment %}
+<div class="container-xxl container-p-y atlas-personal">
+  <header class="personal-heading">
+    <div><a href="{% dashboard_home request.user %}">Dashboard</a><h1>Team attendance</h1>
+      <small>{{ team_size }} active {{ team_size|pluralize:"person,people" }} on your reporting line</small></div>
+    <div class="atlas-actions">
+      <a class="personal-pill" href="{% url 'my-approvals' %}">My approvals{% if pending_corrections %} &middot; {{ pending_corrections }} correction{{ pending_corrections|pluralize }}{% endif %}</a>
+    </div>
+  </header>
+
+  <section class="personal-card">
+    <form method="get" class="d-flex flex-wrap gap-3 align-items-end mb-3">
+      <label>Single day<input type="date" name="date" value="{% if day %}{{ day|date:'Y-m-d' }}{% endif %}" class="form-control"></label>
+      <label>Or from<input type="date" name="from_date" value="{{ from_date }}" class="form-control"></label>
+      <label>To<input type="date" name="to_date" value="{{ to_date }}" class="form-control"></label>
+      <label>Employee<select name="employee" class="form-select"><option value="">Everyone on my line</option>
+        {% for person in members %}<option value="{{ person.pk }}" {% if selected_employee == person.pk|stringformat:"s" %}selected{% endif %}>{{ person.first_name }} {{ person.last_name }}{% if person.employee_code %} &middot; {{ person.employee_code }}{% endif %}</option>{% endfor %}
+      </select></label>
+      <button class="btn btn-primary">Show attendance</button>
+      <a class="personal-pill" href="{% url 'team-attendance' %}">Today</a>
+    </form>
+
+    {% if day %}
+      <header><h2>{{ day|date:"l, j F Y" }}</h2><small>{{ roster|length }} employee{{ roster|length|pluralize }}</small></header>
+      {% if totals %}
+      <dl class="dashboard-counts">
+        {% for label, count in totals %}<div><dt>{{ label }}</dt><dd>{{ count }}</dd></div>{% endfor %}
+      </dl>
+      {% endif %}
+      <div class="table-responsive" data-atlas-more="12" data-atlas-more-title="Team attendance">
+        <table class="table table-sm table-hover table-stack mb-0">
+          <thead class="table-light">
+            <tr><th>Employee Code</th><th>Name</th><th>Department</th><th>Status</th><th>First punch</th><th>Last punch</th><th>Late</th><th><span class="visually-hidden">Review</span></th></tr>
+          </thead>
+          <tbody>
+            {% for row in roster %}
+            <tr>
+              <td data-label="Employee code" class="fw-medium">{{ row.employee.employee_code|default:"—" }}</td>
+              <td data-label="Name">{{ row.employee.first_name }} {{ row.employee.last_name }}</td>
+              <td data-label="Department" class="text-muted">{{ row.employee.department|default:"—" }}</td>
+              <td data-label="Status"><span class="badge bg-label-{% if row.category == 'Absent' %}danger{% elif row.category == 'Late Present' %}warning{% elif row.category == 'Present' or row.category == 'Checked in' %}success{% else %}secondary{% endif %}">{{ row.category }}</span></td>
+              <td data-label="First punch">{{ row.attendance.in_time|time:"H:i"|default:"—" }}</td>
+              <td data-label="Last punch">{{ row.attendance.out_time|time:"H:i"|default:"—" }}</td>
+              <td data-label="Late">{% if row.attendance.late %}{{ row.attendance.late }} min{% else %}—{% endif %}</td>
+              <td data-label="Review"><a href="{% url 'employee_attendance_detail' row.employee.pk %}">Full record</a></td>
+            </tr>
+            {% empty %}<tr><td colspan="8" class="text-center text-muted py-3">Nobody on your line to show for this day.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      <header><h2>{{ range_start|date:"j M Y" }} &ndash; {{ range_end|date:"j M Y" }}</h2><small>{{ records.paginator.count }} recorded day{{ records.paginator.count|pluralize }}</small></header>
+      <div class="table-responsive" data-atlas-more="15" data-atlas-more-title="Team attendance">
+        <table class="table table-sm table-hover table-stack mb-0">
+          <thead class="table-light">
+            <tr><th>Date</th><th>Employee Code</th><th>Name</th><th>Status</th><th>First punch</th><th>Last punch</th><th>Late</th><th>Days</th><th><span class="visually-hidden">Review</span></th></tr>
+          </thead>
+          <tbody>
+            {% for record in records %}
+            <tr>
+              <td data-label="Date" class="text-nowrap">{{ record.date|date:"d M Y" }}</td>
+              <td data-label="Employee code" class="fw-medium">{{ record.employee.employee_code|default:"—" }}</td>
+              <td data-label="Name">{{ record.employee.first_name }} {{ record.employee.last_name }}</td>
+              <td data-label="Status"><span class="badge bg-label-{% if record.status == 'Absent' %}danger{% elif record.status == 'Late Present' %}warning{% elif record.status == 'Present' %}success{% else %}secondary{% endif %}">{{ record.status }}</span></td>
+              <td data-label="First punch">{{ record.in_time|time:"H:i"|default:"—" }}</td>
+              <td data-label="Last punch">{{ record.out_time|time:"H:i"|default:"—" }}</td>
+              <td data-label="Late">{% if record.late %}{{ record.late }} min{% else %}—{% endif %}</td>
+              <td data-label="Days">{{ record.count|floatformat:"-2" }}</td>
+              <td data-label="Review"><a href="{% url 'employee_attendance_detail' record.employee.pk %}">Full record</a></td>
+            </tr>
+            {% empty %}<tr><td colspan="9" class="text-center text-muted py-3">No attendance recorded for your line in this range.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% include 'partials/report_pagination.html' %}
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

@@ -185,3 +185,66 @@
     });
   });
 })();
+
+/* "View more" for dashboard cards. A card shows the first N rows and opens
+   the whole list in a dialog, so a list that keeps growing never stretches
+   the card or hides its tail behind a max-height scrollbar.
+
+   Mark the list container with data-atlas-more="N". Rows are the
+   container's element children, or the <tbody> rows when it holds a table.
+   The dialog shows a clone of that same container with every row visible,
+   so the full list is never a second copy of the markup in the template. */
+(() => {
+  "use strict";
+  const lists = [...document.querySelectorAll("[data-atlas-more]")];
+  if (!lists.length) return;
+
+  const dialog = document.createElement("dialog");
+  dialog.className = "atlas-more";
+  const bar = document.createElement("form");
+  bar.method = "dialog";
+  const heading = document.createElement("h2");
+  heading.id = "atlas-more-title";
+  dialog.setAttribute("aria-labelledby", heading.id);
+  const close = document.createElement("button");
+  close.textContent = "Close";
+  bar.append(heading, close);
+  const body = document.createElement("div");
+  body.className = "atlas-more-body";
+  dialog.append(bar, body);
+  document.body.append(dialog);
+
+  function show(list, title) {
+    heading.textContent = title;
+    const copy = list.cloneNode(true);
+    // Ids would be duplicated in the document while the dialog is open,
+    // and the clone must not be collapsed or re-collapsed itself.
+    copy.removeAttribute("data-atlas-more");
+    copy.querySelectorAll("[id]").forEach(node => node.removeAttribute("id"));
+    copy.removeAttribute("id");
+    copy.querySelectorAll(".atlas-more-hidden").forEach(row => row.classList.remove("atlas-more-hidden"));
+    body.replaceChildren(copy);
+    dialog.showModal();
+  }
+
+  for (const list of lists) {
+    const limit = Number(list.dataset.atlasMore) || 5;
+    // A row the page has already hidden -- an empty-state placeholder, a
+    // row some other filter ruled out -- is not part of the list.
+    const rows = [...(list.querySelector("tbody") || list).children].filter(row => !row.hidden);
+    const extra = rows.length - limit;
+    if (extra <= 0) continue;
+    rows.slice(limit).forEach(row => row.classList.add("atlas-more-hidden"));
+    const card = list.closest(".personal-card, .card, section") || list.parentElement;
+    const title = list.dataset.atlasMoreTitle
+      || card.querySelector("h1, h2, h3, h6")?.textContent.trim()
+      || "Full list";
+    const trigger = document.createElement("button");
+    trigger.type = "button";
+    trigger.className = "atlas-more-trigger";
+    trigger.textContent = `View more (${extra})`;
+    trigger.setAttribute("aria-label", `View all ${rows.length} rows of ${title}`);
+    trigger.addEventListener("click", () => show(list, title));
+    list.after(trigger);
+  }
+})();

@@ -252,7 +252,11 @@ class AdminDashboardPanelsTest(TestCase):
         self.assertEqual(rows[0], {"department": "Team 0", "count": 2})
         self.assertEqual(response.context["unassigned_department_count"], 2)
         self.assertEqual(sum(row["count"] for row in rows) + 2, response.context["total_active"])
-        self.assertContains(response, "More departments (1)")
+        # All nine departments plus the unassigned row are rendered; the card
+        # shows the first eight and the "View more" dialog built from
+        # data-atlas-more holds the rest.
+        self.assertEqual(response.content.decode().count('class="attendance-tally department-count"'), 10)
+        self.assertContains(response, 'data-atlas-more="8" data-atlas-more-title="Department distribution"')
 
     def test_upcoming_offboarding_respects_company_and_archive_status(self):
         today = timezone.localdate()
@@ -511,6 +515,53 @@ class HodTeamPanelTest(TestCase):
         resp = self._dash(self.hod_user)
         self.assertContains(resp, reverse("leave_apply"))
         self.assertContains(resp, "Apply for Leave")
+
+    def test_hod_reviews_their_own_team_attendance_and_nobody_elses(self):
+        """A HOD holds no company-wide attendance_review grant, so the Team
+        Attendance page and a reportee's full record are reached through the
+        reporting line instead -- and stop there."""
+        outsider = make_employee(self.company, "HTD007", "Outside", department="Engineering")
+        # Two levels down: the page covers the whole subtree, not just direct
+        # reports, and the detail page has to agree with it.
+        indirect = make_employee(self.company, "HTD009", "Under", department="Engineering",
+                                 use_department_defaults=False, reporting_person=self.reportee)
+        Attendance.objects.create(employee=self.reportee, date=date.today(), status="Absent",
+                                  status_overridden=True)
+        client = Client()
+        client.force_login(self.hod_user, backend="django.contrib.auth.backends.ModelBackend")
+
+        page = client.get(reverse("team-attendance"))
+        self.assertEqual(page.status_code, 200)
+        self.assertEqual({row.employee.pk for row in page.context["roster"]},
+                         {self.reportee.pk, indirect.pk})
+        self.assertContains(page, self.reportee.employee_code)
+        self.assertNotContains(page, outsider.employee_code)
+
+        # The company-wide Attendance List stays shut to them.
+        self.assertEqual(client.get(reverse("attendance")).status_code, 403)
+        for person in (self.reportee, indirect):
+            self.assertEqual(client.get(
+                reverse("employee_attendance_detail", args=[person.pk])).status_code, 200)
+        self.assertEqual(client.get(
+            reverse("employee_attendance_detail", args=[outsider.pk])).status_code, 403)
+
+    def test_team_attendance_is_closed_to_someone_with_no_reportees(self):
+        user = User.objects.create_user(username="htd_noteam", password="pass12345")
+        user.groups.add(Group.objects.get(name="Employee"))
+        make_employee(self.company, "HTD008", "Solo", user=user)
+        client = Client()
+        client.force_login(user, backend="django.contrib.auth.backends.ModelBackend")
+        self.assertEqual(client.get(reverse("team-attendance")).status_code, 403)
+
+    def test_team_attendance_range_mode_lists_recorded_days(self):
+        Attendance.objects.create(employee=self.reportee, date=date(2026, 6, 1), status="Present",
+                                  status_overridden=True)
+        client = Client()
+        client.force_login(self.hod_user, backend="django.contrib.auth.backends.ModelBackend")
+        page = client.get(reverse("team-attendance"),
+                          {"from_date": "2026-06-01", "to_date": "2026-06-30"})
+        self.assertEqual([r.employee_id for r in page.context["records"]], [self.reportee.pk])
+        self.assertFalse(page.context["roster"])
 
     def test_a_plain_employee_gets_the_apply_for_leave_button_too(self):
         user = User.objects.create_user(username="htd_leavebtn", password="pass12345")

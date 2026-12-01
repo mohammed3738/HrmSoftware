@@ -12,6 +12,6 @@
   </form>
   <div class="report-metrics">{% for label,value in metrics %}<article class="personal-card"><small>{{ label }}</small><strong class="personal-number">{{ value }}</strong></article>{% endfor %}</div>
   <details class="report-options" data-dashboard-key="dashboard.{{ request.user.pk }}.{{ audience }}"><summary>Customize sections</summary><div>{% for title,rows in sections %}<label><input type="checkbox" checked data-widget="{{ title|slugify }}"> {{ title }}</label>{% endfor %}</div></details>
-  <div class="personal-grid">{% for title,rows in sections %}<section class="personal-card" id="widget-{{ title|slugify }}"><header><h2>{{ title }}</h2></header>{% for label,value in rows %}<div class="personal-line">{{ label }}{% if title|slice:":8" == "New hires" %}<progress aria-label="{{ label }} hires" max="{{ hires_peak }}" value="{{ value }}"></progress>{% endif %}<b>{{ value }}</b></div>{% empty %}<p>No records for this selection.</p>{% endfor %}</section>{% endfor %}</div>
+  <div class="personal-grid">{% for title,rows in sections %}<section class="personal-card" id="widget-{{ title|slugify }}"><header><h2>{{ title }}</h2></header><div data-atlas-more="8">{% for label,value in rows %}<div class="personal-line">{{ label }}{% if title|slice:":8" == "New hires" %}<progress aria-label="{{ label }} hires" max="{{ hires_peak }}" value="{{ value }}"></progress>{% endif %}<b>{{ value }}</b></div>{% empty %}<p>No records for this selection.</p>{% endfor %}</div></section>{% endfor %}</div>
 </div>
 {% endblock %}

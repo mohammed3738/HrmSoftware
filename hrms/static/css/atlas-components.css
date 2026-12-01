@@ -479,7 +479,6 @@ button.announcement-row:hover, button.announcement-row.active { background: var(
 .reporting-avatar img { width: 100%; height: 100%; object-fit: cover; }
 .team-leave-person { display: flex; align-items: center; gap: .75rem; padding: .45rem 0; }
 .team-leave-person .reporting-avatar { width: 2rem; height: 2rem; font-size: .75rem; }
-.team-leave-more summary { margin-top: .5rem; color: var(--atlas-accent); font-size: .85rem; cursor: pointer; }
 #attendance-today .shift-label { padding: .2rem .55rem; border-radius: 1rem; background: var(--atlas-line); color: var(--atlas-text); text-align: end; }
 .today-duration, .today-punch { display: flex; align-items: baseline; gap: .5rem; }
 .today-punch { padding: .45rem 0; border-top: 1px solid var(--atlas-line); }
@@ -510,7 +509,6 @@ button.announcement-row:hover, button.announcement-row.active { background: var(
 .attendance-tally .tally-muted { accent-color: var(--atlas-muted); }
 .absence-filter { align-self: start; margin-bottom: .75rem; }
 #absent-today [hidden] { display: none; }
-.department-overflow summary { color: var(--atlas-accent); cursor: pointer; font-size: .85rem; margin: .45rem 0; }
 .department-count strong { font-variant-numeric: tabular-nums; }
 .atlas-nav .current-module > summary { background: var(--atlas-highlight); color: var(--atlas-accent); }
 .atlas-nav details[open] > summary::after { transform: rotate(225deg); }
@@ -699,3 +697,43 @@ html:has(.directory-launcher) { scrollbar-gutter: stable; }
 .observance-row { display: grid; grid-template-columns: minmax(5rem,auto) 1fr; gap: .75rem; padding: .65rem 0; border-top: 1px solid var(--atlas-line); }
 .observance-row ul { list-style: none; padding: 0; margin: 0; }
 .observance-row small { color: var(--atlas-muted); }
+
+/* "View more" on a card, and the dialog that holds the whole list. See the
+   data-atlas-more block in static/js/atlas.js. */
+.atlas-more-hidden { display: none !important; }
+/* A collapsed list is bounded by its row count, so it must not also be
+   clipped by a max-height: that scrollbar is what made people think rows
+   were missing from the roster and absence cards. */
+[data-atlas-more] { max-height: none !important; }
+.atlas-more-trigger { align-self: flex-start; margin-top: .65rem; padding: .3rem .8rem; border: 1px solid var(--atlas-line); border-radius: 999px; background: transparent; color: var(--atlas-accent); font-size: .82rem; font-weight: 600; cursor: pointer; }
+.atlas-more-trigger:hover { background: var(--atlas-highlight); }
+.atlas-more { width: min(60rem, 94vw); max-height: 86dvh; margin: auto; padding: 0; border: 1px solid var(--atlas-line); border-radius: var(--atlas-radius); background: var(--atlas-panel); color: var(--atlas-text); box-shadow: var(--atlas-shadow); }
+.atlas-more[open] { display: flex; flex-direction: column; }
+.atlas-more::backdrop { background: rgba(16, 24, 36, .45); }
+.atlas-more > form { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; padding: 1rem 1.2rem; border-bottom: 1px solid var(--atlas-line); }
+.atlas-more h2 { margin: 0; font-size: 1rem; font-weight: 650; }
+.atlas-more > form button { padding: .3rem .8rem; border: 1px solid var(--atlas-line); border-radius: 999px; background: transparent; color: var(--atlas-accent); font-size: .82rem; font-weight: 600; cursor: pointer; }
+.atlas-more > form button:hover { background: var(--atlas-highlight); }
+.atlas-more-body { overflow-y: auto; padding: .25rem 1.2rem 1.2rem; }
+/* The card clipped its list; inside the dialog the list runs to its end and
+   the dialog body does the scrolling. overflow is left alone so a wide table
+   keeps the horizontal scroll .table-responsive gives it. */
+.atlas-more-body > * { max-height: none; }
+.atlas-more-body :focus-visible { outline: 2px solid var(--atlas-accent); outline-offset: 1px; }
+
+/* Unread-announcement pop-up (templates/announcements/_popup.html). */
+.announcement-popup { width: min(34rem, 94vw); max-height: 86dvh; margin: auto; padding: 0; border: 1px solid var(--atlas-line); border-radius: var(--atlas-radius); background: var(--atlas-panel); color: var(--atlas-text); box-shadow: var(--atlas-shadow); }
+.announcement-popup[open] { display: flex; flex-direction: column; }
+.announcement-popup::backdrop { background: rgba(16, 24, 36, .45); }
+.announcement-popup h2 { margin: 0; padding: 1.1rem 1.25rem; border-bottom: 1px solid var(--atlas-line); font-size: 1rem; font-weight: 650; }
+.announcement-popup-body { overflow-y: auto; padding: .25rem 1.25rem; }
+.announcement-popup-item { padding: .9rem 0; border-bottom: 1px solid var(--atlas-line); overflow-wrap: anywhere; }
+.announcement-popup-item:last-child { border-bottom: 0; }
+.announcement-popup-item h3 { display: flex; align-items: baseline; justify-content: space-between; gap: .6rem; margin: 0 0 .35rem; font-size: .95rem; font-weight: 650; }
+.announcement-popup-item h3 .badge { text-transform: capitalize; }
+.announcement-popup-item p { margin: 0 0 .35rem; font-size: .88rem; white-space: pre-wrap; }
+.announcement-popup-item small { color: var(--atlas-muted); font-size: .76rem; }
+.announcement-popup footer { display: flex; justify-content: flex-end; gap: .6rem; padding: 1rem 1.25rem; border-top: 1px solid var(--atlas-line); }
+.announcement-popup footer button { border: 0; cursor: pointer; }
+/* Two links in one card header (My Team: attendance and analytics). */
+.atlas-card-links { display: flex; flex-wrap: wrap; gap: .75rem; }

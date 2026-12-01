@@ -1,4 +1,11 @@
+{% comment %}
+Who the request belongs to and who signs it off. Employee name and code come
+first: on the shared queues (My direct reports / All accessible requests) the
+row heading is the only other place a name appears.
+{% endcomment %}
 <dl class="request-times">
+  <div><dt>Employee</dt><dd>{{ person.first_name }} {{ person.last_name }}</dd></div>
+  <div><dt>Employee code</dt><dd>{{ person.employee_code|default:"-" }}</dd></div>
   <div><dt>Reporting to</dt><dd>{{ person.reporting_person|default:"-" }}</dd></div>
   <div><dt>Manager</dt><dd>{{ person.manager|default:"-" }}</dd></div>
 </dl>

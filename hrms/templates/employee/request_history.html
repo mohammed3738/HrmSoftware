@@ -16,12 +16,12 @@
         <option value="approved" {% if status == "approved" %}selected{% endif %}>Approved</option>
         <option value="rejected" {% if status == "rejected" %}selected{% endif %}>Rejected</option></select></label>
       <button class="btn btn-primary">Apply filters</button>
-      <a class="personal-pill" href="{% url 'employee-request-history' kind %}?scope={{ scope }}">Clear filters</a>
+      <a class="personal-pill" href="{% url 'employee-request-history' kind %}?scope={{ scope }}&amp;status=">Clear filters</a>
     </form>
     <header><h2>{{ label }}</h2>{% if focused %}<a href="{% url 'employee-request-history' kind %}{% querystring page=None %}">View history</a>{% endif %}</header>
     {% for record in page %}
       <details class="request-record" {% if focused %}open{% endif %}><summary>
-        <strong>{% if scope == "team" %}{% if kind == "correction" %}{{ record.attendance.employee.first_name }} {{ record.attendance.employee.last_name }}{% else %}{{ record.employee.first_name }} {{ record.employee.last_name }}{% endif %} &middot; {% endif %}{% if kind == 'leave' %}{{ record.start_date|date:"j M Y" }}
+        <strong>{% if scope != "self" %}{% if kind == "correction" %}{% include "employee/_request_person_name.html" with person=record.attendance.employee only %}{% else %}{% include "employee/_request_person_name.html" with person=record.employee only %}{% endif %} &middot; {% endif %}{% if kind == 'leave' %}{{ record.start_date|date:"j M Y" }}
           {% elif kind == 'correction' %}{{ record.attendance.date|date:"j M Y" }}
           {% elif kind == 'comp-off' %}{{ record.from_date|date:"j M Y"|default:"Date unavailable" }}
           {% else %}{{ record.requested_at|date:"j M Y" }}{% endif %}</strong>

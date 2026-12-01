@@ -97,13 +97,16 @@ class EmployeeDashboardTest(TestCase):
         self.assertContains(self.client.get(reverse("employee-dashboard")), link)
         self.assertContains(self.client.get(link), "Leave detail")
         history = reverse("employee-request-history", args=["leave"])
-        self.assertContains(self.client.get(history), "Leave detail")
+        # The page opens on Pending, so an approved leave shows only once
+        # "All statuses" (status=) is asked for.
+        self.assertNotContains(self.client.get(history), "Leave detail")
+        self.assertContains(self.client.get(history, {"status": ""}), "Leave detail")
         self.assertNotContains(self.client.get(history, {"status": "pending"}), "Leave detail")
         colleague = Employee.objects.create(company=self.company, first_name="Other", last_name="Employee", employee_code="OTHER123")
         leave.employee = colleague
         leave.save(update_fields=["employee"])
         self.assertEqual(self.client.get(link).status_code, 404)
-        self.assertNotContains(self.client.get(history), "Leave detail")
+        self.assertNotContains(self.client.get(history, {"status": ""}), "Leave detail")
 
     def test_monthly_team_request_history_includes_both_reporting_relationships(self):
         from .test_role_dashboards import make_employee
@@ -114,7 +117,7 @@ class EmployeeDashboardTest(TestCase):
             LeaveApplication.objects.create(employee=person, start_date=date(2026, 6, 30),
                 end_date=date(2026, 7, 2), status=status, reason=person.employee_code)
         path = reverse("employee-request-history", args=["leave"])
-        filters = {"scope": "team", "month": "2026-07"}
+        filters = {"scope": "team", "month": "2026-07", "status": ""}
         response = self.client.get(path, filters)
         self.assertEqual({r.employee_id for r in response.context["page"]}, {lead.pk, report.pk})
         rejected = self.client.get(path, {**filters, "status": "rejected"})
@@ -153,7 +156,11 @@ class EmployeeDashboardTest(TestCase):
         rows = list(response.context["team_leave_today"])
         self.assertEqual([row.pk for row in rows], [person.pk for person in people[:4]])
         self.assertEqual(rows[0].leave_through, latest)
-        self.assertContains(response, "More teammates (1)")
+        # Every teammate on leave is rendered -- the card shows the first few
+        # and the "View more" dialog built from data-atlas-more holds the
+        # rest, so none is sliced out of the page as it used to be.
+        self.assertEqual(response.content.decode().count('class="team-leave-person"'), 4)
+        self.assertContains(response, 'data-atlas-more="4"')
 
     def test_punch_in_overrides_approved_leave_across_dashboard_cards(self):
         from .test_role_dashboards import make_employee

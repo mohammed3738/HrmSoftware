@@ -130,6 +130,38 @@ class SalarySlipsTest(TestCase):
         self.assertIn("SALARY SLIP (Draft)", pages[0].extract_text())
         self.assertIn("23,000", pages[0].extract_text())
 
+    def test_a_fully_populated_slip_still_prints_on_one_page(self):
+        """The slip is padded to a fixed body height and ends with a
+        signature note, so its total height is near A4's. A slip with every
+        earning and deduction filled in (and the longest labels wrapping)
+        used to push that note onto a second, otherwise blank page."""
+        self.company.name = "Zaco Advanced Manufacturing And Engineering Industries Private Limited"
+        self.company.address = ("Plot 42 & 43, Survey No. 118/2, Industrial Development Area, "
+                                "Phase II, Jeedimetla, Hyderabad, Telangana 500055, India")
+        self.company.save()
+        record = self._record(self.me, date(2026, 5, 1), net=90000)
+        for field in ("basic", "hra", "stat_bonus", "sp_allowance", "allowance1", "allowance2"):
+            setattr(record, field + "_pm", Decimal("25000"))
+            setattr(record, field + "_processed", Decimal("24000"))
+        for field in ("pf_employee", "esic_employee", "professional_tax", "tds",
+                      "advance", "other_deductions"):
+            setattr(record, field, Decimal("1800"))
+        record.save()
+
+        response = self._client(self.officer).get(
+            reverse("salary-slip", args=[record.pk]), {"format": "pdf"},
+        )
+        pages = PdfReader(BytesIO(response.content)).pages
+        self.assertEqual(len(pages), 1)
+        text = pages[0].extract_text()
+        # "Employee Provident Fund" is the label that wraps to a second line
+        # in its column, which is what made the slip overflow; the extracted
+        # text carries that line break, so match the first line of it.
+        self.assertIn("Employee Provident", text)
+        self.assertIn("Other Deductions", text)
+        self.assertIn("Allowance 2", text)
+        self.assertIn("requires no signature", text)
+
     def test_long_statement_repeats_column_headings_on_continuation_pages(self):
         records = [
             self._record(self.me, date(2018 + i // 12, i % 12 + 1, 1), net=20000)

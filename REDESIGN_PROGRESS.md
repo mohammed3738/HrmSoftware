@@ -67,6 +67,7 @@ The project mounts website.urls at the root and Django administration at /admin/
 | attendance_upload_progress | `/attendance-progress/<int:upload_id>/` | views.attendance_upload_progress |  | login_required |
 | recalculate_attendance_init | `/recalculate-attendance/init/` | views.recalculate_attendance_init |  | login_required, feature_required('attendance_data', action='edit'), require_http_methods(['POST']) |
 | recalculate_attendance_chunk | `/recalculate-attendance/chunk/` | views.recalculate_attendance_chunk |  | login_required, feature_required('attendance_data', action='edit'), require_http_methods(['POST']) |
+| team-attendance | `/attendance/team/` | views.team_attendance | attendance/team_attendance.html | login_required |
 | late_attendance_review | `/attendance/late-review/` | views.late_attendance_review | attendance/late_attendance_review.html | login_required, feature_required('attendance_review', action='edit') |
 | override_attendance_status | `/attendance/override-status/` | views.override_attendance_status |  | login_required, _attendance_day_editors_only, require_http_methods(['POST']) |
 | bulk_override_attendance_status | `/attendance/bulk-override-status/` | views.bulk_override_attendance_status |  | login_required, _attendance_day_editors_only, require_http_methods(['POST']) |
@@ -218,7 +219,7 @@ The project mounts website.urls at the root and Django administration at /admin/
 | advances/advance_detail.html | base2.html | forms, table, modal, AJAX, inline JS, inline CSS, Bootstrap controls | Not Started |
 | advances/advance_edit.html | base2.html | forms | Not Started |
 | advances/advance_list.html | base2.html | forms, table, inline JS, inline CSS | Not Started |
-| announcements/_banner.html |  | AJAX, inline JS, Bootstrap controls | Not Started |
+| announcements/_popup.html |  | AJAX, inline JS, dialog, Bootstrap controls | Done |
 | announcements/hub.html | base2.html | forms, AJAX, inline JS, inline CSS, SweetAlert | Not Started |
 | approvals/_pending_queues.html |  | table, AJAX, inline JS, inline CSS | Not Started |
 | approvals/my_approvals.html | base2.html, approvals/_pending_queues.html |  | Not Started |
@@ -231,6 +232,7 @@ The project mounts website.urls at the root and Django administration at /admin/
 | attendance/employee_attendance_detail.html | base2.html | forms, table, modal, AJAX, inline JS, inline CSS, Bootstrap controls, pagination, upload | In Progress |
 | attendance/late_attendance_review.html | base2.html | forms, table, AJAX, inline JS, inline CSS, pagination | In Progress |
 | attendance/shift_roster.html | base2.html | forms, table, modal, AJAX, inline JS, inline CSS, Bootstrap controls, pagination | In Progress |
+| attendance/team_attendance.html | base2.html | forms, table | Done |
 | attendance/today.html | base2.html | forms, table, modal, AJAX, inline JS, inline CSS, DataTables, Bootstrap controls, upload | In Progress |
 | audit/audit_log.html | base2.html | forms, table, inline CSS, pagination | Not Started |
 | auth/_auth_shell.html |  | inline CSS | Not Started |
@@ -249,7 +251,7 @@ The project mounts website.urls at the root and Django administration at /admin/
 | branch/create-branch.html | base2.html, Modal/branch/branch_create.html | forms, table, modal, AJAX, inline JS, inline CSS, DataTables, Bootstrap controls, SweetAlert | Not Started |
 | company/_edit_company_form.html |  | forms, inline CSS, upload | Not Started |
 | company/home2.html | base2.html | forms, table, modal, AJAX, inline JS, inline CSS, DataTables, Bootstrap controls, SweetAlert, upload | Not Started |
-| d/f.html | base2.html, announcements/_banner.html, employee/_onboarding_bar.html, employee/_birthdays_card.html | forms, table, modal, AJAX, inline JS, inline CSS, Bootstrap controls, SweetAlert, upload | Not Started |
+| d/f.html | base2.html, announcements/_popup.html, employee/_onboarding_bar.html, employee/_birthdays_card.html | forms, table, modal, AJAX, inline JS, inline CSS, Bootstrap controls, SweetAlert, upload | Not Started |
 | department/department_list.html | base2.html | forms, table, modal, inline JS, Bootstrap controls | Not Started |
 | employee/_birthdays_card.html |  | inline CSS | Not Started |
 | employee/_onboarding_bar.html |  | inline CSS | Not Started |
@@ -258,7 +260,7 @@ The project mounts website.urls at the root and Django administration at /admin/
 | employee/change_request_detail.html | base2.html | forms, table, inline CSS | Not Started |
 | employee/change_requests.html | base2.html | forms, table, inline JS, inline CSS | Not Started |
 | employee/create_employee2.html | base2.html, employee/_onboarding_bar.html | forms, table, modal, AJAX, inline JS, inline CSS, DataTables, Bootstrap controls, SweetAlert, upload | Not Started |
-| employee/employee_dashboard.html | base2.html, announcements/_banner.html, employee/_reporting_line.html, employee/_birthdays_card.html, approvals/_pending_queues.html | table, inline CSS | Not Started |
+| employee/employee_dashboard.html | base2.html, announcements/_popup.html, employee/_reporting_line.html, employee/_birthdays_card.html, approvals/_pending_queues.html | table, inline CSS | Not Started |
 | employee/employee_detail.html | base2.html, employee/_onboarding_bar.html, employee/_reporting_line.html | table, inline CSS, DataTables, Bootstrap controls | Not Started |
 | employee/offboarding2.html | base2.html | forms, table, modal, AJAX, inline JS, inline CSS, DataTables, Bootstrap controls, SweetAlert, upload, messages | Not Started |
 | field_duty/_capture_modal.html |  | forms, modal, Bootstrap controls | Not Started |

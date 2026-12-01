@@ -1,0 +1,82 @@
+{% comment %}
+Unread announcements, shown as a pop-up the moment a dashboard opens, so a
+notice nobody clicked the bell for still gets read. Urgent and important
+ones come first, then normal ones.
+
+"Got it" marks everything in the pop-up read, so it never reappears.
+"Remind me later" leaves them unread and only quiets the pop-up for the rest
+of this browser tab's session.
+
+Included by the admin and employee dashboards. Replaces the inline alert
+banner that used to sit at the top of those pages.
+{% endcomment %}
+<dialog class="announcement-popup" id="announcementPopup" aria-labelledby="announcementPopupTitle">
+  <h2 id="announcementPopupTitle">Announcements</h2>
+  <div class="announcement-popup-body"></div>
+  <footer>
+    <button type="button" class="personal-pill" data-ann-later>Remind me later</button>
+    <button type="button" class="personal-pill primary" data-ann-read>Got it</button>
+  </footer>
+</dialog>
+
+<script>
+(function () {
+  var popup = document.getElementById('announcementPopup');
+  if (!popup || typeof popup.showModal !== 'function') return;
+  var body = popup.querySelector('.announcement-popup-body');
+  var csrfEl = document.querySelector('input[name=csrfmiddlewaretoken]');
+  var CSRF = csrfEl ? csrfEl.value : '{{ csrf_token }}';
+  var QUIET = 'announcementPopupDismissed';
+  var tone = { urgent: 'danger', important: 'warning', normal: 'info' };
+  var rank = { urgent: 0, important: 1, normal: 2 };
+  var shown = [];
+
+  function escapeHtml(s) {
+    return String(s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+
+  function quieted() {
+    try { return sessionStorage.getItem(QUIET) === '1'; } catch (e) { return false; }
+  }
+
+  function markRead(id) {
+    var fd = new FormData();
+    fd.set('announcement_id', id);
+    return fetch("{% url 'mark-announcement-read' %}", {
+      method: 'POST', body: fd, headers: { 'X-CSRFToken': CSRF },
+    });
+  }
+
+  popup.querySelector('[data-ann-later]').addEventListener('click', function () {
+    try { sessionStorage.setItem(QUIET, '1'); } catch (e) {}
+    popup.close();
+  });
+  popup.querySelector('[data-ann-read]').addEventListener('click', function () {
+    popup.close();
+    shown.forEach(function (id) { markRead(id).catch(function () {}); });
+  });
+
+  if (quieted()) return;
+  fetch("{% url 'announcements-api' %}")
+    .then(function (r) { return r.json(); })
+    .then(function (data) {
+      var items = (data.announcements || []).filter(function (a) { return !a.is_read; });
+      if (!items.length) return;
+      items.sort(function (a, b) { return (rank[a.priority] || 2) - (rank[b.priority] || 2); });
+      shown = items.map(function (a) { return a.id; });
+      body.innerHTML = items.map(function (a) {
+        var label = a.priority === 'normal' ? '' :
+          '<span class="badge bg-label-' + tone[a.priority] + '">' + escapeHtml(a.priority) + '</span>';
+        return '<article class="announcement-popup-item">' +
+          '<h3>' + escapeHtml(a.title) + label + '</h3>' +
+          '<p>' + escapeHtml(a.body) + '</p>' +
+          '<small>' + escapeHtml(a.created_at) + '</small>' +
+          '</article>';
+      }).join('');
+      popup.showModal();
+    })
+    .catch(function () {});
+})();
+</script>

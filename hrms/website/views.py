@@ -68,7 +68,7 @@ from .permissions_registry import GLOBAL_ACCESS_ROLES, SELF_SERVICE_ROLES, SYSTE
 from .utils.permissions import (
     can_access_employee_record, has_feature_permission,
     can_approve_for_employee, approvable_employees,
-    is_admin, is_super_admin,
+    is_admin, is_super_admin, is_reporting_line_of,
 )
 from django.core.exceptions import PermissionDenied, ValidationError
 
@@ -1676,6 +1676,91 @@ def _attendance_list_scope(request):
 
 
 @login_required
+def team_attendance(request):
+    """Attendance review for a reporting person: everyone beneath them on the
+    reporting line, for a single day or a date range.
+
+    Deliberately not behind attendance_review:view. That grant is
+    company-wide and HODs do not hold it (see permissions_registry
+    GLOBAL_ACCESS_ROLES), yet a HOD who signs off their team's leave and
+    attendance corrections has to be able to read the attendance they are
+    signing off on. The authority here is the reporting line, as it is for
+    approvals, so the page opens only for someone who has reportees and the
+    queryset never reaches past them -- including the employee filter, which
+    is applied after the team scope."""
+    from collections import Counter
+
+    from .dashboard_reports import reporting_tree
+
+    approver = getattr(request.user, "employee_profile", None)
+    if approver is None:
+        raise PermissionDenied
+    # Gated on having reportees at all, not on having active ones, so the
+    # page and its nav entry (navigation.py, has_reportees) agree even for a
+    # reporting person whose whole team has since left.
+    reportees = reporting_tree(approver)
+    if not reportees.exists():
+        raise PermissionDenied
+    team = reportees.filter(status="Active")
+
+    today = timezone.localdate()
+    members = list(team.order_by("first_name", "last_name"))
+    chosen = request.GET.get("employee", "").strip()
+    # Same shape of guard as the company filter on admin_dashboard: a value
+    # too long for a primary key is dropped rather than handed to the DB.
+    if chosen.isascii() and chosen.isdecimal() and len(chosen) <= 19:
+        team = team.filter(pk=int(chosen))
+    else:
+        chosen = ""
+
+    from_date, to_date = _parse_date_range(request.GET.get("from_date"), request.GET.get("to_date"))
+    day = None
+    if from_date or to_date:
+        range_start, range_end = from_date or to_date, to_date or today
+        roster = []
+        # A whole team over a long range is a page of records, not a page of
+        # people, so it is paginated: a year across fifty reportees is tens
+        # of thousands of rows (attendance_list caps its own table for the
+        # same reason).
+        records = Paginator(
+            Attendance.objects.filter(employee__in=team, date__range=(range_start, range_end))
+            .select_related("employee")
+            .order_by("-date", "employee__first_name", "employee__last_name"),
+            200,
+        ).get_page(request.GET.get("page"))
+    else:
+        day, _ = _parse_date_range(request.GET.get("date"), None)
+        day = day or today
+        range_start = range_end = day
+        records = []
+        # The day view classifies everyone, including people with no
+        # attendance row yet, the way the dashboard roster does -- an
+        # Attendance query alone would silently drop them.
+        roster = _dashboard_attendance(team, day)
+
+    totals = Counter(row.category for row in roster)
+    return render(request, "attendance/team_attendance.html", {
+        "team_size": len(members),
+        "members": members,
+        "selected_employee": chosen,
+        "day": day,
+        "roster": roster,
+        "records": records,
+        # report_pagination.html reads `page`; in day mode there is nothing
+        # to page through, so it renders nothing.
+        "page": records,
+        "totals": sorted(totals.items()),
+        "from_date": from_date.isoformat() if from_date else "",
+        "to_date": to_date.isoformat() if to_date else "",
+        "range_start": range_start,
+        "range_end": range_end,
+        "pending_corrections": AttendanceCorrectionRequest.objects.filter(
+            attendance__employee__in=team, status="Pending").count(),
+        "today": today,
+    })
+
+
+@login_required
 @feature_required("attendance_review", action="view")
 def attendance_list_export(request):
     """eSSL-style Excel of every employee's attendance between from_date and
@@ -1848,7 +1933,10 @@ def employee_attendance_export(request, employee_id):
     page's Download menu turns "Month", "Year" and "Current filter" into a
     from/to pair, so this is the only shape the endpoint has to handle."""
     employee = get_object_or_404(Employee, id=employee_id)
-    if not can_access_employee_record(request.user, employee, "attendance_review", "view"):
+    # A reporting person / manager gets their own team's attendance without
+    # the company-wide attendance_review grant, which HODs don't hold.
+    if not (can_access_employee_record(request.user, employee, "attendance_review", "view")
+            or is_reporting_line_of(request.user, employee)):
         raise PermissionDenied
 
     date_from, date_to = _parse_date_range(request.GET.get("from_date"), request.GET.get("to_date"))
@@ -1905,7 +1993,10 @@ def employee_attendance_export(request, employee_id):
 @login_required
 def employee_attendance_detail(request, employee_id):
     employee = get_object_or_404(Employee, id=employee_id)
-    if not can_access_employee_record(request.user, employee, "attendance_review", "view"):
+    # A reporting person / manager gets their own team's attendance without
+    # the company-wide attendance_review grant, which HODs don't hold.
+    if not (can_access_employee_record(request.user, employee, "attendance_review", "view")
+            or is_reporting_line_of(request.user, employee)):
         raise PermissionDenied
 
     attendance_records = Attendance.objects.filter(employee=employee)
@@ -4326,6 +4417,32 @@ def _dashboard_attendance(employees, today):
     return snapshot
 
 
+def _dashboard_teammates(employee):
+    """Everyone this employee shares a team with, for the dashboard's
+    teammate cards: their own reportees, whoever they report to, everyone who
+    reports to the same person, and everyone in their own department.
+
+    The reporting line on its own left colleagues out of "Team on leave
+    today". Employee.save() clears an approver's self-reference, so a
+    department's own HOD shares no approver with the team they sign off for
+    and never showed up as anyone's teammate; and a colleague inside the same
+    department pointed at a different reporting person (the whole reason
+    use_department_defaults is per-employee) shared no approver either.
+    Department membership covers both, while the reporting line still covers
+    teams that span departments."""
+    from django.db.models.functions import Trim
+
+    peers = (Employee.objects.filter(company_id=employee.company_id, status="Active")
+             .exclude(pk=employee.pk).annotate(team_name=Trim("department")))
+    team = Q(manager_id=employee.pk) | Q(reporting_person_id=employee.pk)
+    for approver_id in {employee.manager_id, employee.reporting_person_id} - {None}:
+        team |= Q(pk=approver_id) | Q(manager_id=approver_id) | Q(reporting_person_id=approver_id)
+    department = (employee.department or "").strip()
+    if department:
+        team |= Q(team_name__iexact=department)
+    return peers.filter(team)
+
+
 def _absent_today(employees, today):
     return [row for row in _dashboard_attendance(employees, today) if row.remark]
 
@@ -4458,7 +4575,12 @@ def employee_request_history(request, kind, pk=None):
     if kind not in groups:
         raise Http404("Unknown request type.")
     label, records, day_field = groups[kind]
-    status = request.GET.get("status", "").lower()
+    # Pending is what anyone opening this page has come to act on, so an
+    # unfiltered visit lands there; "All statuses" (status=) still shows
+    # everything. A single focused record is never status-filtered -- the
+    # dashboard links straight to approved and rejected requests, and those
+    # links would 404 against a pending-only queryset.
+    status = request.GET.get("status", "" if pk is not None else "pending").lower()
     if status and status not in {"pending", "approved", "rejected"}:
         raise Http404("Unknown request status.")
     if status:
@@ -4617,12 +4739,7 @@ def employee_dashboard(request):
                                     "kind": kind, "pk": pk})
     recent_requests.sort(key=lambda row: row["day"] or date.min, reverse=True)
     notices = _current_announcements(request.user, local_now)
-    team_peers = Employee.objects.filter(company=employee.company, status="Active").exclude(pk=employee.pk)
-    team_filter = Q(manager=employee) | Q(reporting_person=employee)
-    if employee.manager_id:
-        team_filter |= Q(manager_id=employee.manager_id)
-    if employee.reporting_person_id:
-        team_filter |= Q(reporting_person_id=employee.reporting_person_id)
+    teammates = _dashboard_teammates(employee)
     recent_punches = list(punches.order_by("-punch_time", "-pk")[:3])
     recent_punches.reverse()
     from website.daily_quotes import daily_work_quote
@@ -4630,10 +4747,10 @@ def employee_dashboard(request):
     company_today = _dashboard_attendance(Employee.objects.filter(company_id=employee.company_id), today) if employee.company_id else []
     present_categories = {"Present", "Late Present", "Checked in", "Field duty"}
     present_ids = {row.employee.pk for row in company_today if row.category in present_categories}
-    team_leave = (team_peers.exclude(pk__in=present_ids).filter(team_filter, leaveapplication__status="Approved",
-                                   leaveapplication__start_date__lte=today, leaveapplication__end_date__gte=today)
+    team_leave = (teammates.exclude(pk__in=present_ids)
+                  .filter(leaveapplication__status="Approved",
+                          leaveapplication__start_date__lte=today, leaveapplication__end_date__gte=today)
                   .annotate(leave_through=Max("leaveapplication__end_date"))
-                  .only("first_name", "last_name", "photo")
                   .order_by("first_name", "last_name", "pk"))
     department_ids = set(department_member_ids(employee).values_list("pk", flat=True))
     department_today = [row for row in company_today if row.employee.pk in department_ids]

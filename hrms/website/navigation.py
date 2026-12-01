@@ -55,6 +55,7 @@ def navigation(request):
             page("My Attendance", "employee_attendance_detail", employee, args=[employee.pk] if employee else []),
             page("Field Duty", "field-duty", employee),
             page("Attendance List", "attendance", can("attendance_review:view"), children=("employee_attendance_detail",)),
+            page("Team attendance", "team-attendance", team),
             page("Correction requests", "employee-request-history", args=["correction"], children=("employee-request-record",)),
             page("Field Duty Log" if can("field_duty:view") else "My Team's Field Duty", "field-duty-log", team or can("field_duty:view")),
             page("Shift Roster", "shift_roster_list", can("shift_roster:view")),

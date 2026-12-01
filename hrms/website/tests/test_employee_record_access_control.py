@@ -91,6 +91,31 @@ class EmployeeRecordAccessControlTest(TestCase):
         resp = self._client_as(self.manager_user).get(reverse("employee_attendance_detail", args=[self.other_employee.pk]))
         self.assertEqual(resp.status_code, 403)
 
+    def test_hod_can_view_the_attendance_of_someone_on_their_reporting_line(self):
+        # is_reporting_line_of: a HOD who signs off a reportee's leave and
+        # corrections has to be able to read the attendance behind them.
+        hod_employee = Employee.objects.create(
+            company=self.company, user=self.manager_user, salutation="Mr", first_name="Head",
+            last_name="Doe", father_name="Father", gender="Male", blood_group="O+",
+            date_of_birth=date(1990, 1, 1), place_of_birth="City", personal_email="eac003@test.com",
+            present_address="Addr", permanent_address="Addr", personal_mobile="1234567890",
+            employee_code="EAC003", designation="Dev", department="IT",
+            date_of_joining=date(2020, 1, 1), location="City", pan_no="ABCDE1234F",
+            aadhar_no="123456789012", name_as_per_bank="Head", salary_account_number="1234567890",
+            ifsc_code="TEST0001234", emergency_contact_name1="Jane",
+            emergency_contact_relation1="Spouse", emergency_contact_mobile1="0987654321",
+            status="Active", force_password_change=False,
+        )
+        self.other_employee.use_department_defaults = False
+        self.other_employee.reporting_person = hod_employee
+        self.other_employee.save()
+        client = self._client_as(self.manager_user)
+        self.assertEqual(client.get(
+            reverse("employee_attendance_detail", args=[self.other_employee.pk])).status_code, 200)
+        # Still only their own line: the employee who reports to nobody here.
+        self.assertEqual(client.get(
+            reverse("employee_attendance_detail", args=[self.self_employee.pk])).status_code, 403)
+
     def test_hr_can_view_any_employees_attendance(self):
         resp = self._client_as(self.hr_user).get(reverse("employee_attendance_detail", args=[self.other_employee.pk]))
         self.assertEqual(resp.status_code, 200)

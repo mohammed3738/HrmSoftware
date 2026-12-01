@@ -152,6 +152,29 @@ def can_access_employee_record(user, employee, feature_key, action="view"):
     return has_feature_permission(user, feature_key, action)
 
 
+def is_reporting_line_of(user, employee):
+    """Does `employee` sit under `user` on the reporting line -- reporting to
+    them directly, or to someone who does?
+
+    The read-side counterpart to can_approve_for_employee: a HOD who signs
+    off somebody's leave has to be able to read the attendance behind it, and
+    the company-wide attendance_review grant is deliberately not theirs to
+    hold (see permissions_registry.GLOBAL_ACCESS_ROLES).
+
+    The whole subtree counts, not just direct reports, so this matches what
+    the Team Attendance page lists -- otherwise a HOD would be shown a row
+    and then refused its detail page. The direct case is answered from fields
+    already loaded; only an indirect one walks the tree."""
+    approver = getattr(user, "employee_profile", None)
+    if approver is None:
+        return False
+    if approver.id in {employee.reporting_person_id, employee.manager_id}:
+        return True
+    from website.dashboard_reports import reporting_tree
+
+    return reporting_tree(approver).filter(pk=employee.pk).exists()
+
+
 def department_member_ids(employee):
     """Active coworkers in the same company and named department."""
     from django.db.models.functions import Trim

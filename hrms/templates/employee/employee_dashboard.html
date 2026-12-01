@@ -62,7 +62,7 @@
     </div>
   </div>
 
-  {% include 'announcements/_banner.html' %}
+  {% include 'announcements/_popup.html' %}
   <nav class="dashboard-jumps" aria-label="Dashboard sections">
     <a href="#attendance-today">My attendance</a>
     {% if has_team %}<a href="#team-roster">My team</a><a href="#team-absences">Team absences</a>{% endif %}
@@ -121,14 +121,14 @@
     <!-- My Team - only for someone people actually report to -->
     <div class="team-roster" id="team-roster">
       <section class="personal-card">
-        <header><h2>My Team</h2><a href="{% url 'team-analytics' %}">Team analytics</a></header>
+        <header><h2>My Team</h2><span class="atlas-card-links"><a href="{% url 'team-attendance' %}">Team attendance</a> <a href="{% url 'team-analytics' %}">Team analytics</a></span></header>
         <dl class="dashboard-counts team-counts">
           <div><dt>Reporting to me</dt><dd>{{ team_size }}</dd></div>
           <div><dt>Absent without punch-in</dt><dd>{{ team_absent_today }}</dd></div>
           <div><dt>Leave to review</dt><dd>{{ team_pending_leave }}</dd></div>
           <div><dt>Comp-off &amp; corrections</dt><dd>{{ team_pending_compoff|add:team_pending_corrections }}</dd></div>
         </dl>
-        <div class="table-responsive dashboard-team-list">
+        <div class="table-responsive dashboard-team-list" data-atlas-more="6" data-atlas-more-title="My team today">
             <table class="table table-sm table-hover mb-0">
               <thead class="table-light">
                 <tr><th>Employee Code</th><th>Name</th><th>Today's Status</th></tr>
@@ -155,7 +155,7 @@
         <header><h2>Team absences today</h2>
           <small>{{ today|date:"d M Y" }} &middot; {{ team_absences_today|length }} employee{{ team_absences_today|length|pluralize }}</small>
         </header>
-        <ul class="team-absence-list list-unstyled mb-0">
+        <ul class="team-absence-list list-unstyled mb-0" data-atlas-more="6">
           {% for a in team_absences_today %}
           <li class="personal-line">
             <div><strong>{{ a.employee.first_name }} {{ a.employee.last_name }}</strong>
@@ -179,7 +179,7 @@
   <div class="personal-news">
     <section class="personal-card" id="department-today">
       <header><h2>My department today</h2><small>{{ employee.department|default:"Department unassigned" }}</small></header>
-      <div class="dashboard-team-list overflow-auto">
+      <div class="dashboard-team-list" data-atlas-more="8">
       {% for row in department_today %}<div class="personal-line"><b>{{ row.employee.first_name }} {{ row.employee.last_name }}</b><span class="badge {% if row.status == 'Present' %}bg-label-success{% else %}bg-label-secondary{% endif %}">{{ row.status }}</span></div>
       {% empty %}<p>No department members to display.</p>{% endfor %}
       </div>
@@ -188,7 +188,7 @@
       <header><h2>Absent Today - All companies</h2>
         <small>{{ today|date:"d M Y" }} &middot; {{ absent_employees_today|length }} employee{{ absent_employees_today|length|pluralize }}</small>
       </header>
-      <ul class="team-absence-list list-unstyled mb-0" tabindex="0" aria-label="Today's absences across all companies">
+      <ul class="team-absence-list list-unstyled mb-0" data-atlas-more="8" aria-label="Today's absences across all companies">
         {% for row in absent_employees_today %}
         <li class="personal-line">
           <div class="company-absence-person">
@@ -202,17 +202,16 @@
   </div>
   <div class="personal-news">
     <section class="personal-card" id="dashboard-announcements"><header><h2>Announcements</h2><a href="{% url 'announcement-feed' %}">See all</a></header>
+      <div data-atlas-more="4">
       {% for notice in dashboard_notices %}<div class="personal-line with-icon"><i aria-hidden="true" class="notice-icon ri-megaphone-line"></i><div><b>{{ notice.title }}</b><p>{{ notice.body|truncatewords:35 }}</p></div><small>{% if not notice.was_read %}Unread &middot; {% endif %}{{ notice.starts_at|date:"j M" }}</small></div>{% empty %}<p>No current announcements for your company.</p>{% endfor %}
+      </div>
     </section>
     <div class="personal-stack"><section class="personal-card" id="team-leave-today">
       <header><h2>Team on leave today</h2><small>{{ team_leave_today|length }} away</small></header>
-      {% for person in team_leave_today|slice:":3" %}{% include "employee/_team_leave_person.html" %}
+      <div data-atlas-more="4">
+      {% for person in team_leave_today %}{% include "employee/_team_leave_person.html" %}
       {% empty %}<p>No approved team leave today.</p>{% endfor %}
-      {% if team_leave_today|length > 3 %}
-        <details class="team-leave-more"><summary>More teammates ({{ team_leave_today|length|add:"-3" }})</summary>
-          {% for person in team_leave_today|slice:"3:" %}{% include "employee/_team_leave_person.html" %}{% endfor %}
-        </details>
-      {% endif %}
+      </div>
     </section><section class="personal-card" id="celebrations"><header><h2>Celebrations</h2></header>
       {% for event in celebrations %}
         <div class="personal-line with-icon">{% include "employee/_dashboard_avatar.html" with person=event.person only %}

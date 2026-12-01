@@ -104,6 +104,9 @@ urlpatterns = [
 
     path("recalculate-attendance/init/", views.recalculate_attendance_init, name="recalculate_attendance_init"),
     path("recalculate-attendance/chunk/", views.recalculate_attendance_chunk, name="recalculate_attendance_chunk"),
+    # A reporting person's own team, gated on the reporting line rather than
+    # the company-wide attendance_review grant (see views.team_attendance).
+    path("attendance/team/", views.team_attendance, name="team-attendance"),
     path("attendance/late-review/", views.late_attendance_review, name="late_attendance_review"),
     path("attendance/override-status/", views.override_attendance_status, name="override_attendance_status"),
     path("attendance/bulk-override-status/", views.bulk_override_attendance_status, name="bulk_override_attendance_status"),

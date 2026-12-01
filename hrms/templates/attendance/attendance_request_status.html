@@ -51,8 +51,9 @@
         <div><dt>Submitted</dt><dd>{{ r.submitted|date:"j M Y" }}</dd></div>
         {% if r.approved_status %}<div><dt>Marked as</dt><dd>{{ r.approved_status }}</dd></div>{% endif %}
       </dl>
-      <p><b>Reason</b> · {{ r.reason|default:"—"|linebreaksbr }}</p>
-      {% if r.status == "Rejected" %}<p><b>Rejection reason</b> · {{ r.rejection_reason|default:"—"|linebreaksbr }}</p>{% endif %}
+      {% include 'partials/request_people.html' with person=r.employee %}
+      <p><b>Reason</b> {% include 'partials/request_note.html' with text=r.reason %}</p>
+      {% if r.status == "Rejected" %}<p><b>Rejection reason</b> {% include 'partials/request_note.html' with text=r.rejection_reason %}</p>{% endif %}
       {% if r.is_mom %}<p><b>MoM</b> · {{ r.meeting_in_time }} – {{ r.meeting_out_time }}{% if r.meeting_duration %} ({{ r.meeting_duration }}){% endif %}
         {% if r.mom_attachment_url %} · <a href="{{ r.mom_attachment_url }}">Minutes</a>{% endif %}</p>{% endif %}
     </details>

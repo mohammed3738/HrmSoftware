@@ -61,6 +61,7 @@
         <th>Days</th>
         <th>Reason</th>
         <th>Status</th>
+        <th>Reviewed by</th><th>Review note</th>
       </tr>
     </thead>
     <tbody>
@@ -68,10 +69,10 @@
         {% for e in comp_off_entries %}
           <tr>
             <td>{{ forloop.counter }}</td>
-            <td>{{ e.from_date }}</td>
-            <td>{{ e.to_date|default:"—" }}</td>
+            <td>{{ e.from_date }} {{ e.start_time|time:"H:i" }}</td>
+            <td>{{ e.to_date }} {{ e.end_time|time:"H:i" }}</td>
             <td>{{ e.days_count }}</td>
-            <td>{{ e.reason|default:"—" }}</td>
+            <td>{% include 'partials/request_note.html' with text=e.reason %}</td>
             <td>
               {% if e.status == "Rejected" %}
                 <span
@@ -89,6 +90,8 @@
               <span class="badge bg-warning px-3">{{ e.status }}</span>
               {% endif %}
             </td>
+            <td>{{ e.reviewer|default:"—" }}</td>
+            <td>{% include 'partials/request_note.html' with text=e.remark %}</td>
           </tr>
         {% endfor %}
       {% else %}

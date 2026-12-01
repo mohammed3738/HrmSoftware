@@ -20,6 +20,8 @@ from website.views import _amount_in_words
 
 DAY = date.today() - timedelta(days=5)
 FUTURE = date.today() + timedelta(days=20)
+# These tests exercise who may submit leave. Use a weekday so leave validation succeeds.
+FUTURE += timedelta(days=max(0, 7 - FUTURE.weekday()) if FUTURE.weekday() >= 5 else 0)
 
 
 class RaiseForSelfOnlyTest(TestCase):

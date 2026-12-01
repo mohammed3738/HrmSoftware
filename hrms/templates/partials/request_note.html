@@ -1,0 +1,2 @@
+<span class="request-note">{{ text|default:"-"|truncatechars:120 }}</span>
+{% if text|length > 120 %}<button type="button" class="btn btn-sm btn-link" data-request-note="{{ text }}" data-bs-toggle="modal" data-bs-target="#requestNoteModal">Read more</button>{% endif %}

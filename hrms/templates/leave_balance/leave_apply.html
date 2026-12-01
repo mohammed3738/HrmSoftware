@@ -67,7 +67,7 @@
         <details class="leave-history-row"><summary><span><b>{% if show_applicants %}{{ leave.employee.first_name }} {{ leave.employee.last_name }} &middot; {{ leave.employee.employee_code }}{% else %}{{ leave.get_leave_type_display|default:"Leave request" }}{% endif %}</b>
           <small>{{ leave.start_date|date:"j M Y" }}{% if leave.end_date != leave.start_date %} – {{ leave.end_date|date:"j M Y" }}{% endif %} &middot; {{ leave.total_days }} day{{ leave.total_days|pluralize }}</small></span>
           <span class="badge bg-label-{% if leave.status == 'Approved' %}success{% elif leave.status == 'Rejected' %}danger{% else %}warning{% endif %}">{{ leave.status }}</span></summary>
-          <p>Applied {{ leave.applied_on|date:"j M Y" }}{% if leave.leave_type %} &middot; {{ leave.get_leave_type_display }}{% endif %}</p><p>{{ leave.reason|linebreaksbr }}</p><button type="button" class="btn btn-outline-primary btn-sm"
+          {% include 'partials/request_people.html' with person=leave.employee %}<p>Applied {{ leave.applied_on|date:"j M Y" }}{% if leave.leave_type %} &middot; {{ leave.get_leave_type_display }}{% endif %}</p><p>{% include 'partials/request_note.html' with text=leave.reason %}</p><button type="button" class="btn btn-outline-primary btn-sm"
                                     onclick="openLeaveView(this)"
                                     data-employee="{{ leave.employee.first_name }} {{ leave.employee.last_name }}{% if leave.employee.employee_code %} ({{ leave.employee.employee_code }}){% endif %}"
                                     data-type="{{ leave.get_leave_type_display|default:'—' }}"

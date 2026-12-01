@@ -687,6 +687,11 @@ class CompOff(models.Model):
 
 
 class CompOffRequest(models.Model):
+    start_time = models.TimeField(null=True, blank=True)
+    end_time = models.TimeField(null=True, blank=True)
+    decision_note = models.TextField(blank=True, default="")
+    decided_at = models.DateTimeField(null=True, blank=True)
+    decided_by = models.ForeignKey(User, null=True, blank=True, on_delete=models.SET_NULL, related_name="compoff_decisions")
     employee = models.ForeignKey(Employee, on_delete=models.CASCADE)
     # applied_date = models.DateField(auto_now_add=True)  # When the request was made
     # requested_date = models.DateField()  # The date employee wants a comp-off

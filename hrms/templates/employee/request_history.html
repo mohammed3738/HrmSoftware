@@ -27,6 +27,8 @@
           {% else %}{{ record.requested_at|date:"j M Y" }}{% endif %}</strong>
         <span class="badge bg-label-{% if record.status|lower == 'approved' %}success{% elif record.status|lower == 'rejected' %}danger{% else %}secondary{% endif %}">{{ record.status|title }}</span>
       </summary>
+      {% if kind == 'correction' %}{% include 'partials/request_people.html' with person=record.attendance.employee %}{% else %}{% include 'partials/request_people.html' with person=record.employee %}{% endif %}
+      {% if kind == 'comp-off' %}<p>Start: {{ record.from_date }} {{ record.start_time|time:"H:i"|default:"Not recorded" }} &middot; End: {{ record.to_date }} {{ record.end_time|time:"H:i"|default:"Not recorded" }}</p>{% endif %}
       {% if kind == 'correction' %}
         <dl class="request-times"><div><dt>Original first / last punch</dt><dd>{{ record.old_in_time|time:"H:i"|default:"—" }} / {{ record.old_out_time|time:"H:i"|default:"—" }}</dd></div>
         <div><dt>Requested first / last punch</dt><dd>{{ record.new_in_time|time:"H:i"|default:"—" }} / {{ record.new_out_time|time:"H:i"|default:"—" }}</dd></div></dl>
@@ -41,9 +43,12 @@
 
       {% endif %}
       {% if record.decided_at %}<p>Reviewed {{ record.decided_at|date:"j M Y" }}{% if record.decided_by %} &middot; {{ record.decided_by.get_full_name|default:record.decided_by.username }}{% endif %}</p>{% endif %}
-      {% for decision in record.decisions %}<p>{{ decision.get_action_display }} &middot; {{ decision.created_at|date:"j M Y, H:i" }}{% if decision.actor %} &middot; {{ decision.actor.get_full_name|default:decision.actor.username }}{% endif %}</p>{% endfor %}
-      {% if record.reason %}<p><b>Reason</b> &middot; {{ record.reason|linebreaksbr }}</p>{% endif %}
-      {% if record.rejection_reason or record.decision_note %}<p><b>Review note</b> &middot; {% firstof record.rejection_reason record.decision_note %}</p>{% endif %}
+      {% for decision in record.decisions %}
+        <p>{{ decision.get_action_display }} &middot; {{ decision.created_at|date:"j M Y, H:i" }}{% if decision.actor %} &middot; {{ decision.actor.get_full_name|default:decision.actor.username }}{% endif %}</p>
+        {% if decision.changes.remark.new %}<div><b>Review note</b> {% include 'partials/request_note.html' with text=decision.changes.remark.new %}</div>{% endif %}
+      {% endfor %}
+      {% if record.reason %}<div><b>Reason</b> {% include 'partials/request_note.html' with text=record.reason %}</div>{% endif %}
+      {% if record.rejection_reason or record.decision_note %}<div><b>Review note</b> {% firstof record.rejection_reason record.decision_note as review_note %}{% include 'partials/request_note.html' with text=review_note %}</div>{% endif %}
       </details>
     {% empty %}<p>No matching requests.</p>{% endfor %}
     {% include 'partials/report_pagination.html' %}

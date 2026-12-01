@@ -1284,9 +1284,10 @@ function approveCompOff(id) {
 
   let m = bootstrap.Modal.getInstance(document.getElementById('compOffModalView'));
   m.hide(); document.querySelector('.modal-backdrop')?.remove();
-  Swal.fire({ title:'Approve Comp-Off?', icon:'question', showCancelButton:true, confirmButtonColor:'#28a745', confirmButtonText:'Yes, Approve' })
+  Swal.fire({ title:'Approve Comp-Off?', input:'textarea', inputLabel:'Approval remark (optional)', showCancelButton:true, confirmButtonColor:'#28a745', confirmButtonText:'Approve' })
   .then(r => { if (r.isConfirmed) {
-    const body = halfDayValue !== null ? new URLSearchParams({ half_day: halfDayValue }) : null;
+    const body = new URLSearchParams({remark: r.value || ''});
+    if (halfDayValue !== null) body.set('half_day', halfDayValue);
     const headers = { "X-CSRFToken": getCSRFToken() };
     if (body) headers["Content-Type"] = "application/x-www-form-urlencoded";
     fetch(`/approve-compoff/${id}/`, { method:"POST", headers, body })

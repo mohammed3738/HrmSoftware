@@ -436,16 +436,28 @@
         .lb-stat-info .lb-stat-label { overflow-wrap: anywhere; }
         .lb-stat-value { font-size: 1.4rem; }
       }
+      .balance-workspace .atlas-metrics {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,10rem),1fr));gap:.75rem}
+      .balance-workspace .lb-controls,.balance-workspace .lb-table-container {border:1px solid var(--atlas-line)}
+      .balance-workspace .lb-table-wrapper {overflow-x:auto}
+      .balance-workspace .balance-details .table :is(th,td):first-child {position:sticky;left:0;background:var(--atlas-panel);z-index:1}
+      .balance-workspace .lb-table td {font-variant-numeric:tabular-nums}
+      @media(max-width:767px){
+        .balance-workspace .lb-controls-left {align-items:stretch;width:100%}
+        .balance-workspace .lb-form-group select {min-width:0;width:100%}
+      }
     </style>
 
     <!-- Page Header -->
-    <section class="atlas-overview">
+    <section class="mb-4">
       <header class="personal-heading">
       <div>
-        <h1>Leave Balance Report</h1>
-        <p class="mb-0">{{ display_month }}{% if user_company_id %} &middot; {{ user_company_name|default:"Your Company" }}{% endif %}</p>
+        <h1>{% if is_global %}Leave balances{% else %}My leave balance{% endif %}</h1>
+        {% if available_periods or available_months %}<p class="mb-0">Payroll period &middot; {{ display_month }}</p>{% endif %}
       </div>
-      <a class="personal-pill primary" href="{% url 'leave_apply' %}">Apply for leave</a>
+      <div class="atlas-actions">
+        <a class="personal-pill" href="{% url 'holiday-calendar' %}">Calendar</a>
+        <a class="personal-pill primary" href="{% url 'leave_apply' %}">Apply for leave</a>
+      </div>
       {% if is_global and all_companies %}
       <div style="min-width:220px;">
         <label for="leave-report-company" class="form-label mb-1 text-muted" style="font-size:0.8rem;">View Company</label>
@@ -458,13 +470,22 @@
       </div>
       {% endif %}
       </header>
-      {% if total_employees and user_company_id or total_employees and is_global %}
-      <dl class="atlas-metrics">
+      {% if is_global and total_employees %}
+      <dl class="atlas-metrics personal-card">
         <div><dt>Total Employees</dt><dd>{{ total_employees }}</dd></div>
         <div><dt>Average Balance</dt><dd>{{ avg_balance|floatformat:1 }}</dd></div>
-        <div><dt>Total LWP</dt><dd>{{ total_lwp|floatformat:1 }}</dd></div>
+        <div><dt>Leave without pay</dt><dd>{{ total_lwp|floatformat:1 }} days</dd></div>
         <div><dt>Leaves Taken</dt><dd>{{ total_leaves_taken|floatformat:1 }}</dd></div>
       </dl>
+      {% elif leave_balances.0.lb %}
+      {% with balance=leave_balances.0.lb %}
+      <dl class="atlas-metrics personal-card">
+        <div><dt>Final balance</dt><dd>{{ balance.final_leave_balance|floatformat:"-2" }} days</dd></div>
+        <div><dt>Leave taken</dt><dd>{{ balance.leave_taken|floatformat:"-2" }} days</dd></div>
+        <div><dt>Comp-off</dt><dd>{{ balance.compoff|floatformat:"-2" }} days</dd></div>
+        <div><dt>Leave without pay</dt><dd>{{ balance.leave_without_pay|floatformat:"-2" }} days</dd></div>
+      </dl>
+      {% endwith %}
       {% endif %}
     </section>
 
@@ -514,7 +535,9 @@
     <form method="get" id="filter-form">
       {% if selected_company_id %}<input type="hidden" name="company_id" value="{{ selected_company_id }}">{% endif %}
       {% if selected_period and not available_periods %}<input type="hidden" name="period" value="{{ selected_period }}">{% endif %}
-      <div class="lb-controls">
+      <div class="personal-card mb-3">
+        <header><h2>Report filters</h2></header>
+        <div class="d-flex flex-wrap align-items-end justify-content-between gap-3">
         <div class="lb-controls-left">
 
           {% if show_company_col %}
@@ -556,7 +579,7 @@
           <div class="lb-form-group">
             <label>Payroll Period</label>
             <p style="font-size:0.875rem; color:var(--text-muted); margin:0; padding:0.5rem 0;">
-              No period data. Run recalculation to generate reports.
+              No payroll period is available for this selection.
             </p>
           </div>
           {% endif %}
@@ -595,6 +618,7 @@
           <span id="recalc-text">{% if selected_company_id %}Recalculate{% else %}Recalculate All Companies{% endif %}</span>
         </button>
         {% endif %}
+        </div>
       </div>
     </form>
     {% endif %}
@@ -607,12 +631,12 @@
 
     <!-- Table -->
     {% if total_employees %}
-    <div class="lb-table-container">
-      <div class="lb-table-header">
-        <h2>Employee Leave Balances</h2>
-      </div>
-      <div class="lb-table-wrapper">
-        <table class="lb-table">
+    <div class="personal-card balance-details mb-3">
+      <header>
+        <h2 id="balance-breakdown">Balance breakdown</h2>
+      </header>
+      <div class="lb-table-wrapper" role="region" aria-labelledby="balance-breakdown" tabindex="0">
+        <table class="table text-nowrap align-middle mb-0">
           <thead>
             <tr>
               <th>Employee</th>
@@ -682,8 +706,8 @@
 
               {% else %}
               <!-- Employee has no leave balance record for this period yet -->
-              <td class="lb-numeric" colspan="9" style="color:var(--text-muted);font-style:italic;text-align:center;">
-                No data — click Recalculate All to generate
+              <td class="lb-numeric" colspan="10" style="color:var(--text-muted);text-align:center;">
+                No balance recorded for this payroll period.
               </td>
               {% endif %}
 

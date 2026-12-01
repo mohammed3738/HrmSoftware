@@ -2278,7 +2278,7 @@ CORRECTION_APPROVAL_STATUS_MAP = {
 }
 
 
-def _approve_correction_item(correction_request, actor=None, status_decision=None):
+def _approve_correction_item(correction_request, actor=None, status_decision=None, remark=""):
     """Approve a single AttendanceCorrectionRequest and write the corrected
     times onto its Attendance record. Returns an error message string on
     failure (e.g. payroll lock, invalid status), or None on success.
@@ -2340,6 +2340,8 @@ def _approve_correction_item(correction_request, actor=None, status_decision=Non
     }
     if status_decision:
         changes["granted_status"] = {"old": None, "new": status_decision}
+    if remark:
+        changes["remark"] = {"old": None, "new": remark}
 
     log_audit(actor, AuditLog.Action.CORRECTION_APPROVED, correction_request, employee=attendance.employee,
                summary=f"Approved attendance correction for {attendance.employee} on {attendance.date}"
@@ -2361,7 +2363,7 @@ def approve_correction_request(request, request_id):
         except ValueError:
             status_decision = ""
 
-    error = _approve_correction_item(correction_request, actor=request.user, status_decision=status_decision or None)
+    error = _approve_correction_item(correction_request, actor=request.user, status_decision=status_decision or None, remark=request.POST.get("remark", "").strip())
     if error:
         return JsonResponse({"success": False, "error": error}, status=400)
 
@@ -2538,6 +2540,7 @@ def attendance_correction_requests_list(request):
 
         rows.append({
             "id": req.id, "reason": req.reason, "rejection_reason": req.rejection_reason,
+            "employee": emp,
             "submitted": req.created_at,
             "emp_name": f"{emp.first_name} {emp.last_name}".strip(),
             "emp_code": emp.employee_code,
@@ -2868,6 +2871,10 @@ def comp_off_requests(request, pk):
                 "from_date": r.from_date,
                 "to_date": r.to_date,
                 "days_count": r.count,    # the per-request day span from your model
+                "start_time": r.start_time,
+                "end_time": r.end_time,
+                "reviewer": r.decided_by,
+                "remark": r.decision_note or r.rejection_reason,
                 "reason": r.reason,
                 "status": r.status,
                 "rejection_reason": r.rejection_reason
@@ -3148,7 +3155,7 @@ def _dashboard_panels_for(user, active_qs, company_filter):
     return panels
 
 
-def _approve_compoff_item(compoff, actor=None, half_day=None):
+def _approve_compoff_item(compoff, actor=None, half_day=None, remark=""):
     """Approve a single CompOffRequest. `half_day`, if not None, lets the
     approver override the employee's original Full/Half Day choice at
     approval time (e.g. granting only half of what was requested) --
@@ -3171,6 +3178,10 @@ def _approve_compoff_item(compoff, actor=None, half_day=None):
         compoff.is_half_day = half_day
 
     compoff.status = "Approved"
+    compoff.decision_note = remark.strip()
+    compoff.decided_by = actor
+    compoff.decided_at = now()
+    compoff.rejection_reason = ""
     compoff.save()
 
     log_audit(actor, AuditLog.Action.COMPOFF_APPROVED, compoff,
@@ -3217,7 +3228,7 @@ def approve_compoff(request, compoff_id):
         return JsonResponse({"message": "Request not found!"}, status=404)
 
     half_day = _parse_half_day_param(request.POST.get("half_day"))
-    error = _approve_compoff_item(compoff, actor=request.user, half_day=half_day)
+    error = _approve_compoff_item(compoff, actor=request.user, half_day=half_day, remark=request.POST.get("remark", ""))
     if error:
         return JsonResponse({"success": False, "error": error}, status=400)
     return JsonResponse({"message": "CompOff request approved successfully!"})
@@ -3273,6 +3284,9 @@ def reject_compoff(request, compoff_id):
         # Update request as rejected
         correction_request.status = "Rejected"
         correction_request.rejection_reason = rejection_reason  # Save reason for employee reference
+        correction_request.decision_note = rejection_reason
+        correction_request.decided_by = request.user
+        correction_request.decided_at = now()
         correction_request.reviewed_at = now()
         correction_request.save()
 
@@ -7818,7 +7832,7 @@ def leave_apply_view(request):
     })
 
 
-def _approve_leave_item(leave, actor=None):
+def _approve_leave_item(leave, actor=None, remark=""):
     """Approve a single LeaveApplication. Returns an error message string on
     failure (e.g. payroll lock, not this approver's reportee), or None on
     success."""
@@ -7835,6 +7849,7 @@ def _approve_leave_item(leave, actor=None):
     leave.save()
 
     log_audit(actor, AuditLog.Action.LEAVE_APPROVED, leave,
+               changes={"remark": {"old": None, "new": remark}} if remark else None,
                summary=f"Approved leave for {leave.employee} ({leave.start_date} - {leave.end_date})")
     return None
 
@@ -7848,7 +7863,7 @@ def approve_leave(request, leave_id):
     except LeaveApplication.DoesNotExist:
         return JsonResponse({"message": "Leave not found"}, status=404)
 
-    error = _approve_leave_item(leave, actor=request.user)
+    error = _approve_leave_item(leave, actor=request.user, remark=request.POST.get("remark", "").strip())
     if error:
         return JsonResponse({"success": False, "error": error}, status=400)
     return JsonResponse({"message": "Leave Approved Successfully!"})
@@ -8035,6 +8050,14 @@ def submit_comp_off_request(request):
             # Convert to date objects
             from_date_obj = datetime.strptime(from_date, "%Y-%m-%d").date()
             to_date_obj = datetime.strptime(to_date, "%Y-%m-%d").date()
+            start = request.POST.get("start_time")
+            end = request.POST.get("end_time")
+            if bool(start) != bool(end):
+                return JsonResponse({"message": "Enter both start and end times."}, status=400)
+            start_time = datetime.strptime(start, "%H:%M").time() if start else None
+            end_time = datetime.strptime(end, "%H:%M").time() if end else None
+            if to_date_obj < from_date_obj or (start and to_date_obj == from_date_obj and end_time <= start_time):
+                return JsonResponse({"message": "End date and time must be after start date and time."}, status=400)
 
             if half_day and from_date_obj != to_date_obj:
                 return JsonResponse({"message": "Half Day only applies to a single day — From Date and To Date must match."}, status=400)
@@ -8053,6 +8076,8 @@ def submit_comp_off_request(request):
                 employee=employee,
                 from_date=from_date_obj,
                 to_date=to_date_obj,
+                start_time=start_time,
+                end_time=end_time,
                 reason=reason,
                 is_half_day=half_day,
             )

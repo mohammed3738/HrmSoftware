@@ -146,7 +146,6 @@
               </tbody>
             </table>
         </div>
-        <footer><a href="{% url 'my-approvals' %}">Go to My Approvals{% if team_pending_total %} &middot; {{ team_pending_total }} pending{% endif %}</a></footer>
       </section>
     </div>
 
@@ -156,34 +155,16 @@
         <header><h2>Team absences today</h2>
           <small>{{ today|date:"d M Y" }} &middot; {{ team_absences_today|length }} employee{{ team_absences_today|length|pluralize }}</small>
         </header>
-        <div class="table-responsive dashboard-team-list">
-          <table class="table table-sm table-hover mb-0">
-            <thead class="table-light">
-              <tr>
-                <th>Employee Code</th>
-                <th>Name</th>
-                <th>Company</th>
-                <th>Branch</th>
-                <th>Department</th>
-                <th>Remarks</th>
-              </tr>
-            </thead>
-            <tbody>
-              {% for a in team_absences_today %}
-              <tr>
-                <td class="fw-medium">{{ a.employee.employee_code }}</td>
-                <td>{{ a.employee.first_name }} {{ a.employee.last_name }}</td>
-                <td class="text-muted">{% with co=a.employee.company %}{% if co %}{{ co.short_name|default:co.name }}{% else %}â€”{% endif %}{% endwith %}</td>
-                <td class="text-muted">{{ a.employee.branch.branch_name|default:"â€”" }}</td>
-                <td class="text-muted">{{ a.employee.department|default:"â€”" }}</td>
-                <td>{% if a.remark == "On leave" %}<span class="badge bg-label-info">On leave</span>{% else %}<span class="badge bg-label-danger">No punch</span>{% endif %}</td>
-              </tr>
-              {% empty %}
-              <tr><td colspan="6" class="text-center text-muted py-3">Nobody is absent today</td></tr>
-              {% endfor %}
-            </tbody>
-          </table>
-        </div>
+        <ul class="team-absence-list list-unstyled mb-0">
+          {% for a in team_absences_today %}
+          <li class="personal-line">
+            <div><strong>{{ a.employee.first_name }} {{ a.employee.last_name }}</strong>
+              <small>{{ a.employee.employee_code }}{% if a.employee.department %} &middot; {{ a.employee.department }}{% endif %}{% if a.employee.branch %} &middot; {{ a.employee.branch.branch_name }}{% endif %}{% if a.employee.company %} &middot; {{ a.employee.company.short_name|default:a.employee.company.name }}{% endif %}</small>
+            </div>
+            <span class="badge {% if a.remark == 'On leave' %}bg-label-info{% else %}bg-label-danger{% endif %}">{{ a.remark }}</span>
+          </li>
+          {% empty %}<li class="text-muted py-2">Nobody is absent today</li>{% endfor %}
+        </ul>
       </section>
     </div>
 
@@ -204,14 +185,19 @@
       </div>
     </section>
     <section class="personal-card" id="company-absent-today">
-      <header><h2>Absent Today - All companies</h2><small>{{ absent_employees_today|length }} without punch-in</small></header>
-      <div class="dashboard-team-list table-responsive"><table class="table table-sm mb-0">
-        <thead><tr><th>Employee</th><th>Company</th><th>Department</th><th>Remarks</th></tr></thead>
-        <tbody>{% for row in absent_employees_today %}<tr><td>{{ row.employee.first_name }} {{ row.employee.last_name }}</td>
-          <td>{% with co=row.employee.company %}{% if co %}{{ co.short_name|default:co.name }}{% else %}—{% endif %}{% endwith %}</td>
-          <td>{{ row.employee.department|default:"—" }}</td><td>{{ row.remark }}</td></tr>
-        {% empty %}<tr><td colspan="4">Nobody is absent today.</td></tr>{% endfor %}</tbody>
-      </table></div>
+      <header><h2>Absent Today - All companies</h2>
+        <small>{{ today|date:"d M Y" }} &middot; {{ absent_employees_today|length }} employee{{ absent_employees_today|length|pluralize }}</small>
+      </header>
+      <ul class="team-absence-list list-unstyled mb-0" tabindex="0" aria-label="Today's absences across all companies">
+        {% for row in absent_employees_today %}
+        <li class="personal-line">
+          <div class="company-absence-person">
+            <strong title="{{ row.employee.first_name }} {{ row.employee.last_name }}">{{ row.employee.first_name }} {{ row.employee.last_name }}</strong>
+            <small title="{{ row.employee.department|default:'Department unassigned' }}">{{ row.employee.department|default:"Department unassigned" }}</small>
+          </div>
+        </li>
+        {% empty %}<li class="text-muted py-2">Nobody is absent today</li>{% endfor %}
+      </ul>
     </section>
   </div>
   <div class="personal-news">
@@ -263,6 +249,13 @@
       <p>{{ employee.designation }} &middot; {{ employee.employee_code }}</p></section>
     {% if request.user|can_see_pay %}<section class="personal-card"><header><h2>My pay</h2><a href="{% url 'salary-slips' %}">Statements</a></header>
       {% with r=recent_payslips.0 %}{% if r %}<strong class="personal-number">&#8377;{{ r.net_salary|floatformat:"-2" }}</strong>{% if r.net_salary > 0 %}<p>{% if r.payment_date %}Paid on {{ r.payment_date|date:"j F Y" }}{% else %}Payment date awaiting confirmation{% endif %}</p>{% endif %}<a href="{% url 'salary-slip' r.pk %}?format=pdf">{{ r.payroll.month|date:"F Y" }} &middot; Download slip</a>{% else %}<p>No finalized salary slip yet.</p>{% endif %}{% endwith %}
+      <details id="recent-payslips"><summary>Recent payslips</summary>
+      {% for record in recent_payslips %}
+        <div class="personal-line"><div><a href="{% url 'salary-slip' record.pk %}">{{ record.payroll.month|date:"F Y" }}</a>
+          <small>{% if record.payment_date %}Paid {{ record.payment_date|date:"j M Y" }}{% elif record.net_salary > 0 %}Payment date awaiting confirmation{% endif %}</small></div>
+          <b aria-label="Net salary">&#8377;{{ record.net_salary|floatformat:"-2" }}</b></div>
+      {% empty %}<p>No finalized payslips yet.</p>{% endfor %}
+      </details>
       <footer><a href="{% url 'advances-list' %}">Outstanding advances &middot; &#8377;{{ advance_balance }}</a></footer></section>{% endif %}
     <section class="personal-card"><header><h2>Upcoming leave</h2><a href="{% url 'employee-request-history' 'leave' %}">History</a></header>{% for app in approved_upcoming %}<div class="personal-line"><a href="{% url 'employee-request-record' 'leave' app.pk %}">{{ app.start_date|date:"j M" }} &ndash; {{ app.end_date|date:"j M" }}</a> <span>Approved</span></div>{% empty %}<p>No upcoming approved leave.</p>{% endfor %}</section>
   </div>
@@ -284,14 +277,6 @@
           <div><b>{{ holiday.name }}</b><small>{{ holiday.holiday_date|date:"l, Y" }} &middot; {{ holiday.holiday_type.name }}</small></div></div>
       {% empty %}<p>No upcoming holidays.</p>{% endfor %}
     </section>
-    {% if request.user|can_see_pay %}<section class="personal-card" id="recent-payslips">
-      <header><h2>Recent Payslips</h2><a href="{% url 'salary-slips' %}">View all</a></header>
-      {% for record in recent_payslips %}
-        <div class="personal-line"><div><a href="{% url 'salary-slip' record.pk %}">{{ record.payroll.month|date:"F Y" }}</a>
-          <small>{% if record.payment_date %}Paid {{ record.payment_date|date:"j M Y" }}{% elif record.net_salary > 0 %}Payment date awaiting confirmation{% endif %}</small></div>
-          <b aria-label="Net salary">&#8377;{{ record.net_salary|floatformat:"-2" }}</b></div>
-      {% empty %}<p>No finalized payslips yet.</p>{% endfor %}
-    </section>{% endif %}
   </div>
 </div>
 {% endblock %}

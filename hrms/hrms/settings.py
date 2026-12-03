@@ -91,6 +91,11 @@ def _secret_key():
 
 SECRET_KEY = _secret_key()
 
+# Browser Web Push (VAPID). Keep the private key only in deployment secrets.
+PUSH_VAPID_PUBLIC_KEY = os.environ.get('PUSH_VAPID_PUBLIC_KEY', '').strip()
+PUSH_VAPID_PRIVATE_KEY = os.environ.get('PUSH_VAPID_PRIVATE_KEY', '').strip()
+PUSH_VAPID_SUBJECT = os.environ.get('PUSH_VAPID_SUBJECT', 'mailto:hrms@localhost').strip()
+
 
 def _allowed_hosts():
     """Hosts this site answers to.

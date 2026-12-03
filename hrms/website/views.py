@@ -2501,6 +2501,8 @@ def _approve_correction_item(correction_request, actor=None, status_decision=Non
                summary=f"Approved attendance correction for {attendance.employee} on {attendance.date}"
                        + (f" as {status_decision}" if status_decision else ""),
                changes=changes)
+    from .services.push_notifications import send_request_status_notification
+    send_request_status_notification(attendance.employee, category="attendance", request_label="attendance correction", status="Approved", remark=remark, url="/my-dashboard/requests/correction/")
     return None
 
 
@@ -2577,6 +2579,8 @@ def reject_correction_request(request, request_id):
         log_audit(request.user, AuditLog.Action.CORRECTION_REJECTED, correction_request,
                    employee=correction_request.attendance.employee,
                    summary=f"Rejected attendance correction for {correction_request.attendance.employee} on {correction_request.attendance.date}")
+        from .services.push_notifications import send_request_status_notification
+        send_request_status_notification(correction_request.attendance.employee, category="attendance", request_label="attendance correction", status="Rejected", remark=rejection_reason, url="/my-dashboard/requests/correction/")
 
         return JsonResponse({"message": "Correction Request Rejected!"})
 
@@ -3372,6 +3376,8 @@ def _approve_compoff_item(compoff, actor=None, half_day=None, remark=""):
     log_audit(actor, AuditLog.Action.COMPOFF_APPROVED, compoff,
                summary=f"Approved comp-off request for {compoff.employee}"
                + (f" ({'half' if compoff.is_half_day else 'full'} day)" if half_day is not None else ""))
+    from .services.push_notifications import send_request_status_notification
+    send_request_status_notification(compoff.employee, category="comp_off", request_label="comp-off", status="Approved", remark=remark, url="/my-dashboard/requests/comp-off/")
     return None
 
 
@@ -3484,6 +3490,8 @@ def reject_compoff(request, compoff_id):
 
         log_audit(request.user, AuditLog.Action.COMPOFF_REJECTED, correction_request,
                    summary=f"Rejected comp-off request for {correction_request.employee}")
+        from .services.push_notifications import send_request_status_notification
+        send_request_status_notification(correction_request.employee, category="comp_off", request_label="comp-off", status="Rejected", remark=rejection_reason, url="/my-dashboard/requests/comp-off/")
 
         return JsonResponse({"message": "Correction Request Rejected!"})
 
@@ -8124,6 +8132,8 @@ def _approve_leave_item(leave, actor=None, remark=""):
     log_audit(actor, AuditLog.Action.LEAVE_APPROVED, leave,
                changes={"remark": {"old": None, "new": remark}} if remark else None,
                summary=f"Approved leave for {leave.employee} ({leave.start_date} - {leave.end_date})")
+    from .services.push_notifications import send_request_status_notification
+    send_request_status_notification(leave.employee, category="leave", request_label="leave", status="Approved", remark=remark, url="/my-dashboard/requests/leave/")
     return None
 
 
@@ -8182,6 +8192,8 @@ def reject_leave(request, leave_id):
 
         log_audit(request.user, AuditLog.Action.LEAVE_REJECTED, leave,
                    summary=f"Rejected leave for {leave.employee} ({leave.start_date} - {leave.end_date})")
+        from .services.push_notifications import send_request_status_notification
+        send_request_status_notification(leave.employee, category="leave", request_label="leave", status="Rejected", remark=reason, url="/my-dashboard/requests/leave/")
 
         return JsonResponse({"message": "Leave Rejected Successfully!"})
     except:
@@ -10282,6 +10294,22 @@ def save_announcement(request):
     announcement.is_active = is_active
     announcement.expires_at = expires_at
     announcement.save()
+
+    # Browser push is opt-in and best-effort. The announcement remains fully
+    # available in the in-app bell even when VAPID is not configured.
+    if not announcement_id:
+        from .services.push_notifications import send_push_notification
+        recipients = User.objects.filter(is_active=True)
+        if announcement.company_id:
+            recipients = recipients.filter(employee_profile__company_id=announcement.company_id)
+        for recipient in recipients.iterator():
+            send_push_notification(
+                recipient,
+                category="announcements",
+                title=announcement.title,
+                body=announcement.body[:240],
+                url=request.build_absolute_uri(reverse("announcement-feed")),
+            )
 
     return JsonResponse({"success": True, "announcement_id": announcement.id})
 

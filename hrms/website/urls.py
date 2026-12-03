@@ -7,8 +7,10 @@ from website import views_field_duty
 from website import navigation, views_org
 from website import views_password_reset
 from website import views_requests
+from website import views_push
 
 urlpatterns = [    
+    path("service-worker.js", views_push.service_worker, name="service-worker"),
     # path('',views.test,name="test"),
     path("pages/", navigation.page_directory, name="navigation-index"),
     path("pages/<slug:section>/", navigation.page_directory, name="navigation-section"),
@@ -176,6 +178,9 @@ urlpatterns = [
 
     path('payroll-settings/', views.get_payroll_settings, name='get_payroll_settings'),
     path('settings/', views.settings_page, name='settings-page'),
+    path('settings/notifications/', views_push.notification_settings, name='notification-settings'),
+    path('settings/notifications/preferences/', views_push.save_notification_preferences, name='save-notification-preferences'),
+    path('settings/notifications/subscription/', views_push.push_subscription, name='push-subscription'),
     path('settings/save/payroll/', views.save_payroll_settings, name='save-payroll-settings'),
     path('settings/save/leave/', views.save_leave_settings, name='save-leave-settings'),
     path('settings/save/credit-policy/', views.save_leave_credit_policy, name='save-leave-credit-policy'),

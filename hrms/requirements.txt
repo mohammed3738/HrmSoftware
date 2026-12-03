@@ -85,3 +85,4 @@ xlsxwriter==3.2.9
 zopfli==0.4.0
 
 holidays==0.109
+pywebpush==2.0.3

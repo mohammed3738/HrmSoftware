@@ -1,0 +1,127 @@
+{% extends "base2.html" %}
+{% load static %}
+
+{% block title %}Notification preferences{% endblock %}
+
+{% block body %}
+<div class="container-xxl py-4 atlas-personal">
+  <div class="atlas-page-heading mb-4">
+    <p class="atlas-eyebrow mb-2">Personal settings</p>
+    <h1 class="mb-2">Notification preferences</h1>
+    <p class="text-muted mb-0">Choose which HRMS updates should appear as browser notifications on this device.</p>
+  </div>
+
+  <div class="row g-4">
+    <div class="col-lg-8">
+      <section class="card atlas-card h-100">
+        <div class="card-body p-4">
+          <div class="d-flex justify-content-between gap-3 align-items-start mb-4">
+            <div>
+              <h5 class="mb-1">Browser notifications</h5>
+              <p class="text-muted small mb-0">Notifications are private to your account and this browser/device.</p>
+            </div>
+            <span id="pushStatus" class="badge rounded-pill {% if has_subscription %}bg-label-success{% else %}bg-label-secondary{% endif %}">
+              {% if has_subscription %}Enabled{% else %}Not enabled{% endif %}
+            </span>
+          </div>
+
+          <div class="p-3 rounded-3 border bg-light-subtle mb-4">
+            <div class="form-check form-switch d-flex align-items-center gap-2">
+              <input class="form-check-input mt-0" type="checkbox" role="switch" id="pushEnabled" {% if preference.enabled %}checked{% endif %}>
+              <label class="form-check-label fw-semibold" for="pushEnabled">Allow HRMS browser notifications</label>
+            </div>
+            <p id="pushHelp" class="small text-muted mb-0 mt-2">Enable this option and your browser will ask for notification permission.</p>
+          </div>
+
+          <h6 class="mb-3">Notify me about</h6>
+          <div class="row g-2">
+            {% for item in category_rows %}
+            <div class="col-md-6">
+              <label class="border rounded-3 p-3 d-flex align-items-center gap-2 h-100">
+                <input class="form-check-input push-category" type="checkbox" value="{{ item.key }}" {% if item.selected %}checked{% endif %}>
+                <span>{{ item.label }}</span>
+              </label>
+            </div>
+            {% endfor %}
+          </div>
+          <div class="d-flex justify-content-end mt-4">
+            <button class="btn btn-primary" id="savePushSettings" type="button">Save notification settings</button>
+          </div>
+          <div id="pushMessage" class="small mt-3" role="status"></div>
+        </div>
+      </section>
+    </div>
+    <div class="col-lg-4">
+      <section class="card atlas-card h-100">
+        <div class="card-body p-4">
+          <h5 class="mb-3">Works across your devices</h5>
+          <ul class="small text-muted ps-3 mb-0">
+            <li class="mb-2">Chrome, Edge, Firefox and supported desktop browsers are supported.</li>
+            <li class="mb-2">Android browsers can receive notifications after permission is allowed.</li>
+            <li>On iPhone/iPad, install HRMS on the Home Screen first if Safari does not offer notifications. iOS/iPadOS 16.4 or newer is required.</li>
+          </ul>
+          {% if not vapid_public_key %}
+          <div class="alert alert-warning small mt-4 mb-0">Browser push is awaiting server notification configuration. Your preferences can still be saved.</div>
+          {% endif %}
+        </div>
+      </section>
+    </div>
+  </div>
+</div>
+
+<script>
+(function () {
+  const enabled = document.getElementById('pushEnabled');
+  const status = document.getElementById('pushStatus');
+  const help = document.getElementById('pushHelp');
+  const message = document.getElementById('pushMessage');
+  const publicKey = '{{ vapid_public_key|escapejs }}';
+  const csrf = '{{ csrf_token }}';
+
+  function show(text, good) {
+    message.textContent = text;
+    message.className = 'small mt-3 ' + (good ? 'text-success' : 'text-danger');
+  }
+  function keyBytes(value) {
+    const padding = '='.repeat((4 - value.length % 4) % 4);
+    const raw = atob((value + padding).replace(/-/g, '+').replace(/_/g, '/'));
+    return Uint8Array.from(raw, c => c.charCodeAt(0));
+  }
+  async function post(url, body, method) {
+    const res = await fetch(url, {method: method || 'POST', credentials: 'same-origin',
+      headers: {'Content-Type': 'application/json', 'X-CSRFToken': csrf}, body: JSON.stringify(body)});
+    const data = await res.json();
+    if (!res.ok || !data.success) throw new Error(data.error || 'Could not save notification settings.');
+    return data;
+  }
+  async function registerPush() {
+    if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) {
+      throw new Error('This browser does not support browser notifications.');
+    }
+    if (!publicKey) throw new Error('Browser push is not configured on this HRMS server yet.');
+    const permission = await Notification.requestPermission();
+    if (permission !== 'granted') throw new Error('Notification permission was not granted in the browser.');
+    const registration = await navigator.serviceWorker.register('{% url "service-worker" %}', {scope: '/'});
+    let subscription = await registration.pushManager.getSubscription();
+    if (!subscription) subscription = await registration.pushManager.subscribe({userVisibleOnly: true, applicationServerKey: keyBytes(publicKey)});
+    await post('{% url "push-subscription" %}', subscription.toJSON());
+  }
+  async function save() {
+    try {
+      if (enabled.checked) await registerPush();
+      const categories = {};
+      document.querySelectorAll('.push-category').forEach(el => categories[el.value] = el.checked);
+      await post('{% url "save-notification-preferences" %}', {enabled: enabled.checked, categories: categories});
+      status.textContent = enabled.checked ? 'Enabled' : 'Disabled';
+      status.className = 'badge rounded-pill ' + (enabled.checked ? 'bg-label-success' : 'bg-label-secondary');
+      show(enabled.checked ? 'Notification settings saved for this browser.' : 'Browser notifications disabled.', true);
+    } catch (error) {
+      enabled.checked = false;
+      show(error.message, false);
+    }
+  }
+  document.getElementById('savePushSettings').addEventListener('click', save);
+  if (!('Notification' in window)) help.textContent = 'This browser does not support notification permission.';
+})();
+</script>
+{% endblock %}

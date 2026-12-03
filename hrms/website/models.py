@@ -2901,6 +2901,37 @@ class AnnouncementRead(models.Model):
         unique_together = ("announcement", "user")
 
 
+class PushNotificationPreference(models.Model):
+    """Per-user browser notification choices."""
+    user = models.OneToOneField(
+        User, on_delete=models.CASCADE, related_name="push_notification_preferences"
+    )
+    enabled = models.BooleanField(default=False)
+    categories = models.JSONField(default=dict, blank=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    def category_enabled(self, category):
+        return self.enabled and self.categories.get(category, True)
+
+
+class PushSubscription(models.Model):
+    """A Web Push endpoint registered by one browser/device."""
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="push_subscriptions")
+    endpoint = models.URLField(max_length=2048, unique=True)
+    p256dh = models.CharField(max_length=255)
+    auth = models.CharField(max_length=255)
+    user_agent = models.TextField(blank=True)
+    is_active = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        indexes = [models.Index(fields=["user", "is_active"])]
+
+    def __str__(self):
+        return f"Push subscription for {self.user_id}"
+
+
 class AuditLog(models.Model):
     """Immutable record of a curated set of sensitive actions (role/
     permission changes, salary edits, payroll finalization, employee

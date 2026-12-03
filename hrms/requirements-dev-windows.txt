@@ -75,3 +75,4 @@ requests
 # pyodbc
 
 holidays==0.109
+pywebpush

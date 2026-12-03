@@ -110,19 +110,57 @@
   </div>
 </div>
 <style>
-  #fieldDutyCaptureModal .modal-dialog { width: min(32rem, calc(100% - 1rem)); max-width: none; height: calc(100dvh - 1rem); max-height: calc(100dvh - 1rem); margin: .5rem auto; display:flex; align-items:center; }
-  #fieldDutyCaptureModal .modal-content { height:100%; max-height:100%; overflow: hidden; display: flex; flex-direction: column; position:relative; }
-  #fieldDutyCaptureModal .modal-body { flex: 1 1 auto; min-height: 0; overflow-y: auto !important; padding: .8rem 1rem 5.5rem; }
-  #fieldDutyCaptureModal #field-duty-stage { max-height: min(42vh, 20rem); }
-  #fieldDutyCaptureModal .modal-footer { position:absolute; left:0; right:0; bottom:0; z-index:3; background:#fff; padding:.65rem 1rem; gap:.5rem; flex-wrap:nowrap; border-top:1px solid #e5e7eb; }
-  @media (max-width: 575px) {
-    #fieldDutyCaptureModal .modal-dialog { width:calc(100% - 1rem); height:calc(100dvh - 1rem); max-height:calc(100dvh - 1rem); margin:.5rem auto; }
-    #fieldDutyCaptureModal .modal-header { position:fixed !important; top:.5rem; left:.5rem; right:.5rem; z-index:1061; min-height:3.25rem; background:#fff; border-radius:.75rem .75rem 0 0; }
-    #fieldDutyCaptureModal .modal-header { padding: .65rem .85rem; }
-    #fieldDutyCaptureModal .modal-title { font-size: 1rem; }
-    #fieldDutyCaptureModal .modal-body { padding: 4.25rem .85rem 5.25rem; }
-    #fieldDutyCaptureModal #field-duty-stage { max-height: 34vh; }
-    #fieldDutyCaptureModal .modal-footer { position:fixed !important; left:.5rem; right:.5rem; bottom:.5rem; z-index:1061; display:flex !important; visibility:visible !important; opacity:1 !important; padding:.55rem .85rem; border-radius:0 0 .75rem .75rem; }
-    #fieldDutyCaptureModal .modal-footer .btn { min-width: 0; padding-inline: .65rem; }
-  }
+#fieldDutyCaptureModal { height: 100dvh; overflow: hidden; }
+#fieldDutyCaptureModal .modal-dialog {
+  width: min(28rem, calc(100% - 1.5rem));
+  height: calc(100% - 1.5rem);
+  min-height: 0;
+  margin: .75rem auto;
+  display: flex;
+  align-items: center;
+}
+#fieldDutyCaptureModal .modal-content {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  height: auto;
+  min-height: 0;
+  max-height: 100%;
+  overflow: hidden;
+  color: var(--atlas-text);
+  background: var(--atlas-panel);
+  border: 1px solid var(--atlas-line);
+  border-radius: var(--atlas-radius);
+  box-shadow: var(--atlas-shadow);
+}
+#fieldDutyCaptureModal .modal-header,
+#fieldDutyCaptureModal .modal-footer {
+  position: static;
+  padding: .75rem 1rem;
+  background: var(--atlas-panel);
+}
+#fieldDutyCaptureModal .modal-title { color: var(--atlas-text); font-weight: 650; }
+#fieldDutyCaptureModal .modal-body {
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: .5rem;
+  overflow: auto;
+  padding: .75rem 1rem;
+}
+#field-duty-capture-status {
+  background: var(--atlas-highlight);
+  border-radius: .65rem;
+  padding: .5rem .75rem;
+  margin: 0 !important;
+}
+#fieldDutyCaptureModal #field-duty-stage {
+  height: min(36dvh, 18rem);
+  min-height: 0;
+  flex: 0 1 auto;
+  margin: 0 !important;
+}
+#field-duty-stage::before { display: none; }
+#fieldDutyCaptureModal .modal-footer { gap: .5rem; border-top: 1px solid var(--atlas-line); }
+#fieldDutyCaptureModal .modal-footer > .btn { margin: 0; min-width: 0; }
+#fieldDutyCaptureModal #field-duty-switch-camera-btn { margin: 0 !important; }
 </style>

@@ -117,11 +117,12 @@
   #fieldDutyCaptureModal .modal-footer { position:absolute; left:0; right:0; bottom:0; z-index:3; background:#fff; padding:.65rem 1rem; gap:.5rem; flex-wrap:nowrap; border-top:1px solid #e5e7eb; }
   @media (max-width: 575px) {
     #fieldDutyCaptureModal .modal-dialog { width:calc(100% - 1rem); height:calc(100dvh - 1rem); max-height:calc(100dvh - 1rem); margin:.5rem auto; }
+    #fieldDutyCaptureModal .modal-header { position:fixed !important; top:.5rem; left:.5rem; right:.5rem; z-index:1061; min-height:3.25rem; background:#fff; border-radius:.75rem .75rem 0 0; }
     #fieldDutyCaptureModal .modal-header { padding: .65rem .85rem; }
     #fieldDutyCaptureModal .modal-title { font-size: 1rem; }
-    #fieldDutyCaptureModal .modal-body { padding: .6rem .85rem 5.25rem; }
+    #fieldDutyCaptureModal .modal-body { padding: 4.25rem .85rem 5.25rem; }
     #fieldDutyCaptureModal #field-duty-stage { max-height: 34vh; }
-    #fieldDutyCaptureModal .modal-footer { padding: .55rem .85rem; }
+    #fieldDutyCaptureModal .modal-footer { position:fixed !important; left:.5rem; right:.5rem; bottom:.5rem; z-index:1061; display:flex !important; visibility:visible !important; opacity:1 !important; padding:.55rem .85rem; border-radius:0 0 .75rem .75rem; }
     #fieldDutyCaptureModal .modal-footer .btn { min-width: 0; padding-inline: .65rem; }
   }
 </style>

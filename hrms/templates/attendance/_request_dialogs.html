@@ -1,0 +1,123 @@
+<!-- Correction Request Modal -->
+<div aria-label="Attendance correction" id="correctionModal" class="custom-modal atlas-request-dialog" role="dialog" aria-modal="true">
+  <div class="request-card">
+    <header class="request-heading"><h2>Attendance correction</h2><button type="button" aria-label="Close" onclick="closeCorrectionModal()">&times;</button></header>
+
+    <form id="correctionForm" class="modal-form" enctype="multipart/form-data">
+      {% csrf_token %}
+      <input type="hidden" id="attendance_id" name="attendance_id" />
+
+      <div class="form-group">
+        <label for="date">Date</label>
+        <input type="text" id="date" name="date" readonly />
+      </div>
+
+      {% if show_current_times %}
+      <div class="request-pair">
+      <div class="form-group">
+        <label for="old_in_time">Current In Time</label>
+        <input type="text" id="old_in_time" name="old_in_time" readonly />
+      </div>
+
+      <div class="form-group">
+        <label for="old_out_time">Current Out Time</label>
+        <input type="text" id="old_out_time" name="old_out_time" readonly />
+      </div>
+      </div>
+      {% endif %}
+      <div class="request-pair">
+      <div class="form-group">
+        <label for="new_in_time">New In Time</label>
+        <input type="time" id="new_in_time" name="new_in_time" required />
+      </div>
+
+      <div class="form-group">
+        <label for="new_out_time">New Out Time</label>
+        <input type="time" id="new_out_time" name="new_out_time" required />
+      </div>
+      </div>
+
+
+      <div class="attendance-policy-guidance" role="note">
+        <i class="ri-information-line" aria-hidden="true"></i>
+        <div><strong>Attendance correction policy</strong><br>Meetings, deliveries, or site attendance regularization is not available here. For future meetings, deliveries, or site visits, please use <strong>Field Duty</strong> so the activity is recorded through the appropriate HR process.</div>
+      </div>
+      <div class="form-group">
+        <label for="reason">Reason</label>
+        <textarea
+          id="reason"
+          name="reason"
+          placeholder="Enter reason..."
+          required
+        ></textarea>
+      </div>
+
+    </form>
+    <footer class="form-actions">
+        <button
+          type="button"
+          class="btn btn-secondary"
+          onclick="closeCorrectionModal()"
+        >
+          Cancel
+        </button>
+        <button type="submit" form="correctionForm" class="btn btn-primary">Submit Request</button>
+       </footer>
+  </div>
+</div>
+
+<!-- Comp-Off Request Modal -->
+<div aria-label="Request comp-off" id="compOffModal" class="custom-modal atlas-request-dialog" role="dialog" aria-modal="true">
+  <div class="request-card">
+    <header class="request-heading"><h2>Request comp-off</h2><button type="button" aria-label="Close" onclick="closeCompOffModal()">&times;</button></header>
+
+    <form id="compOffForm" class="modal-form" enctype="multipart/form-data">
+      {% csrf_token %}
+      <input type="hidden" id="comp_off_employee_id" name="employee_id" />
+      {% include "attendance/_compoff_policy.html" %}
+
+      <div class="form-group compoff-date-row">
+        <div class="compoff-field"><label for="comp_off_from_date">From date</label><input type="date" id="comp_off_from_date" name="from_date" required /></div>
+        <div class="compoff-field"><label for="comp_off_start_time">Start time</label><input type="time" id="comp_off_start_time" name="start_time" lang="en-US" step="60" required /></div>
+      </div>
+
+      <div class="form-group compoff-date-row">
+        <div class="compoff-field"><label for="comp_off_to_date">To date</label><input type="date" id="comp_off_to_date" name="to_date" required /></div>
+        <div class="compoff-field"><label for="comp_off_end_time">End time</label><input type="time" id="comp_off_end_time" name="end_time" lang="en-US" step="60" required /></div>
+      </div>
+
+      <div class="compoff-options-row">
+        <label class="compoff-half-day-control" for="comp_off_half_day">
+          <input type="checkbox" id="comp_off_half_day" name="half_day">
+          <span>Half day</span>
+        </label>
+        <div class="compoff-attachment-field">
+          <label for="comp_off_attachments">Attachments</label>
+          <input type="file" id="comp_off_attachments" name="attachments" multiple accept=".pdf,.png,.jpg,.jpeg,.doc,.docx,.xls,.xlsx">
+        </div>
+      </div>
+      <div class="compoff-help-text">Half day is available when From date and To date are the same day. Multiple attachments are supported.</div>
+
+      <div class="form-group">
+        <label for="comp_off_reason">Reason</label>
+        <textarea
+          id="comp_off_reason"
+          name="reason"
+          placeholder="Enter reason..."
+          required
+        ></textarea>
+      </div>
+
+    </form>
+    <footer class="form-actions">
+        <button
+          type="button"
+          class="btn btn-secondary"
+          onclick="closeCompOffModal()"
+        >
+          Cancel
+        </button>
+        <button type="submit" form="compOffForm" class="btn btn-primary">Submit Request</button>
+       </footer>
+  </div>
+</div>

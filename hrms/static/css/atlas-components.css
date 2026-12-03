@@ -849,3 +849,67 @@ html:has(.directory-launcher) { scrollbar-gutter: stable; }
 .announcement-popup footer button { border: 0; cursor: pointer; }
 /* Two links in one card header (My Team: attendance and analytics). */
 .atlas-card-links { display: flex; flex-wrap: wrap; gap: .75rem; }
+.atlas-request-dialog {
+  display: none;
+  position: fixed;
+  inset: 0;
+  z-index: 1080;
+  height: 100dvh;
+  padding: .75rem;
+  align-items: center;
+  justify-content: center;
+  background: rgb(18 26 40 / 46%);
+}
+.atlas-request-dialog .request-card {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  width: min(100%, 34rem);
+  max-height: 100%;
+  overflow: hidden;
+  background: var(--atlas-panel);
+  color: var(--atlas-text);
+  border: 1px solid var(--atlas-line);
+  border-radius: var(--atlas-radius);
+  box-shadow: var(--atlas-shadow);
+}
+.atlas-request-dialog .request-heading, .atlas-request-dialog .form-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .75rem;
+  padding: .7rem 1rem;
+}
+.atlas-request-dialog .request-heading { border-bottom: 1px solid var(--atlas-line); }
+.atlas-request-dialog .request-heading h2 { margin: 0; font-size: 1.2rem; color: inherit; }
+.atlas-request-dialog .request-heading button {
+  border: 0; border-radius: 50%; width: 2rem; height: 2rem;
+  background: var(--atlas-canvas); color: inherit; font-size: 1.25rem;
+}
+.atlas-request-dialog .form-actions { border-top: 1px solid var(--atlas-line); }
+.atlas-request-dialog .modal-form {
+  display: grid; gap: .65rem; min-height: 0; overflow: auto;
+  overscroll-behavior: contain; padding: .85rem 1rem;
+}
+.atlas-request-dialog :is(.request-pair, .compoff-date-row, .compoff-options-row) {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .65rem;
+}
+.atlas-request-dialog .compoff-options-row { grid-template-columns: auto minmax(0, 1fr); align-items: end; }
+.atlas-request-dialog label { display: block; font-weight: 600; font-size: .85rem; }
+.atlas-request-dialog input:not([type=checkbox]), .atlas-request-dialog textarea {
+  display: block; width: 100%; min-width: 0; padding: .45rem .55rem;
+  border: 1px solid var(--atlas-line); border-radius: .5rem;
+  color: var(--atlas-text); background: var(--atlas-panel);
+}
+.atlas-request-dialog .compoff-half-day-control { display: flex; align-items: center; gap: .4rem; min-height: 2.5rem; }
+.atlas-request-dialog input[type=checkbox] { width: 1rem; height: 1rem; accent-color: var(--atlas-accent); }
+.atlas-request-dialog .compoff-help-text { font-size: .8rem; color: var(--atlas-muted); }
+.atlas-request-dialog .attendance-policy-guidance, .atlas-request-dialog .policy-card { margin: 0; }
+.atlas-request-dialog .policy-card { padding: .7rem; }
+.atlas-request-dialog .policy-card-heading p { display: none; }
+@media (max-width: 575px) {
+  .atlas-request-dialog .policy-summary-grid { display: block; }
+  .atlas-request-dialog .policy-summary-grid > div {
+    display: grid; grid-template-columns: 6rem 1fr; gap: .35rem;
+    padding: .25rem 0; background: transparent; border: 0;
+  }
+}

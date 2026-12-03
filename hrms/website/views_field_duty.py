@@ -30,7 +30,6 @@ neither is ever served from a raw /media/ URL (nginx serves those with no
 authentication at all -- DEPLOYMENT.md, tracker D-23). They go through
 field_duty_selfie below, behind a permission check.
 """
-import calendar
 import datetime
 import os
 from decimal import Decimal, InvalidOperation
@@ -201,11 +200,13 @@ def field_duty_home(request):
     today = timezone.localdate()
     duties = FieldDuty.objects.filter(employee=employee)
 
-    # The history is browsed a month at a time. The open duty and anything
-    # awaiting a report are deliberately *not* month-filtered: they are
-    # live work, and hiding them because the employee was looking at last
-    # month would hide the End button itself.
-    month_start, month_end, month_value = month_range(request.GET.get("month"))
+    # The history is browsed a month at a time -- a payroll month, so that it
+    # lines up with the attendance and the payslip for the same period. The
+    # open duty and anything awaiting a report are deliberately *not*
+    # month-filtered: they are live work, and hiding them because the employee
+    # was looking at last month would hide the End button itself.
+    month_start, month_end, month_value = month_range(
+        request.GET.get("month"), employee.company)
 
     return render(request, "field_duty/home.html", {
         "employee": employee,
@@ -215,6 +216,7 @@ def field_duty_home(request):
         )),
         "month_value": month_value,
         "month_start": month_start,
+        "month_end": month_end,
         "awaiting_report": list(duties.filter(status=FieldDuty.Status.PENDING_REPORT)),
         "today_attendance": Attendance.objects.filter(employee=employee, date=today).first(),
         "activities": FieldDuty.Activity.choices,
@@ -374,24 +376,53 @@ def field_duty_upload_report(request, pk):
 # The office's log
 # ---------------------------------------------------------------------------
 
-def month_range(raw):
-    """'YYYY-MM' -> (first day, last day, 'YYYY-MM'), defaulting to this month.
+def month_range(raw, company=None):
+    """'YYYY-MM' -> (first day, last day, 'YYYY-MM') of that *payroll* month.
+
+    A month here means the company's payroll cycle, not 1st-to-31st: on a
+    27-to-26 cycle, November is 27 Oct - 26 Nov. Field duty is read next to
+    the attendance and the payslip for the same period, so a calendar month
+    put the opening days of every run on the previous page and dropped the
+    closing days of the one before it -- the log disagreed with the payroll
+    it is evidence for.
+
+    November is 27 Oct - 26 Nov rather than 27 Nov - 26 Dec because a cycle
+    is named after the month it ENDS in, which is how payroll runs are
+    labelled everywhere else (test_payroll_month_label).
+
+    `company` picks whose cycle applies. A company with none configured, or
+    no company at all (the log's "All companies"), falls back to the cycle
+    most companies use, as the attendance pages do; with none configured
+    anywhere, _compute_payroll_dates gives the calendar month, which is what
+    this did before.
 
     Returned as a triple so the template can put the value straight back
     into its <input type="month"> without reformatting it, and a junk or
-    missing value quietly becomes this month rather than an error page --
-    this is a filter, not a form submission.
+    missing value quietly becomes the current payroll month rather than an
+    error page -- this is a filter, not a form submission.
     """
-    today = timezone.localdate()
-    year, month = today.year, today.month
+    # Imported here, not at module scope: website.views is the 12,000-line
+    # module this file was split out of, and urls.py imports both.
+    from .views import (
+        _compute_payroll_dates, _payroll_settings_with_cycle,
+        get_payroll_period_for_date,
+    )
+
+    cycle = _payroll_settings_with_cycle(company)
+    year = month = None
     if raw:
         try:
             parsed = datetime.datetime.strptime(raw.strip(), "%Y-%m")
             year, month = parsed.year, parsed.month
         except (ValueError, AttributeError):
             pass
-    first = datetime.date(year, month, 1)
-    last = datetime.date(year, month, calendar.monthrange(year, month)[1])
+    if year is None:
+        # Today's payroll month, which is not today's calendar month: on the
+        # 28th of a 27-to-26 cycle the open period is already next month's,
+        # and that is the one the employee is punching into today.
+        end = get_payroll_period_for_date(cycle, timezone.localdate())[1] if cycle else timezone.localdate()
+        year, month = end.year, end.month
+    first, last = _compute_payroll_dates(cycle, year, month)
     return first, last, f"{year:04d}-{month:02d}"
 
 
@@ -467,7 +498,17 @@ def field_duty_log(request):
         # goes out to meetings like everyone else.
         duties = duties.filter(employee__in=_reportee_filter(viewer))
 
-    month_start, month_end, month_value = month_range(request.GET.get("month"))
+    # Read before the month filter, because the payroll cycle a month means
+    # is the selected company's. With "All companies" there is no one answer,
+    # so month_range falls back to the cycle most of them share.
+    company_id = request.GET.get("company") or ""
+    company = Company.objects.filter(pk=int(company_id)).first() if company_id.isdigit() else None
+    if company:
+        duties = duties.filter(employee__company_id=company.pk)
+    else:
+        company_id = ""
+
+    month_start, month_end, month_value = month_range(request.GET.get("month"), company)
     duties = duties.filter(duty_date__gte=month_start, duty_date__lte=month_end)
 
     employee_id = request.GET.get("employee") or ""
@@ -481,10 +522,6 @@ def field_duty_log(request):
     activity = request.GET.get("activity") or ""
     if activity in FieldDuty.Activity.values:
         duties = duties.filter(activity=activity)
-
-    company_id = request.GET.get("company") or ""
-    if company_id.isdigit():
-        duties = duties.filter(employee__company_id=int(company_id))
 
     search = (request.GET.get("q") or "").strip()
     for term in search.split(maxsplit=7):
@@ -517,6 +554,7 @@ def field_duty_log(request):
         "is_team_scope": scope == SCOPE_TEAM,
         "month_value": month_value,
         "month_start": month_start,
+        "month_end": month_end,
         "selected_employee": employee_id,
         "selected_status": status,
         "selected_activity": activity,

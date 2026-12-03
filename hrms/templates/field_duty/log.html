@@ -43,9 +43,16 @@
       <h2 class="atlas-section-title">Filter visits</h2>
       <form method="GET" class="row g-2 align-items-end">
         <div class="col-6 col-md-2">
-          <label class="form-label fw-semibold small" for="filter-month">Month</label>
+          <label class="form-label fw-semibold small" for="filter-month">Payroll month</label>
           <input type="month" class="form-control form-control-sm" id="filter-month"
                  name="month" value="{{ month_value }}">
+          <p class="form-text small text-muted mb-0">
+            {% comment %}The cycle, spelled out: "Month" here means the payroll
+            month from Settings (27-to-26 and the like), not the 1st to the
+            31st, so this log lines up with the payslip for the same period.
+            {% endcomment %}
+            {{ month_start|date:"j M Y" }} &ndash; {{ month_end|date:"j M Y" }}
+          </p>
         </div>
         <div class="col-6 col-md-2">
           <label class="form-label fw-semibold small" for="filter-employee">Employee</label>
@@ -196,7 +203,8 @@
           {% empty %}
             <tr>
               <td colspan="9" class="text-center text-muted py-4">
-                No field duty matches these filters for {{ month_start|date:"F Y" }}.
+                No field duty matches these filters for {{ month_end|date:"F Y" }}
+                ({{ month_start|date:"j M Y" }} &ndash; {{ month_end|date:"j M Y" }}).
               </td>
             </tr>
           {% endfor %}

@@ -158,14 +158,22 @@
       </div>
 
       {% comment %}
-        Browsed a month at a time. Submitting on change rather than behind a
-        Filter button: there is one control, and this page is used on a phone.
+        Browsed a payroll month at a time. Submitting on change rather than
+        behind a Filter button: there is one control, and this page is used
+        on a phone.
       {% endcomment %}
       <form method="GET" class="row g-2 align-items-end mb-3">
         <div class="col-8 col-sm-4 col-md-3">
-          <label class="form-label fw-semibold small" for="duty-month">Month</label>
+          <label class="form-label fw-semibold small" for="duty-month">Payroll month</label>
           <input type="month" class="form-control form-control-sm" id="duty-month"
                  name="month" value="{{ month_value }}" onchange="this.form.submit()">
+          <p class="form-text small text-muted mb-0">
+            {% comment %}The cycle, spelled out: "Month" here means the payroll
+            month from Settings (27-to-26 and the like), not the 1st to the
+            31st, so this log lines up with the payslip for the same period.
+            {% endcomment %}
+            {{ month_start|date:"j M Y" }} &ndash; {{ month_end|date:"j M Y" }}
+          </p>
         </div>
         <div class="col-4 col-sm-3 col-md-2">
           <button type="submit" class="btn btn-sm btn-outline-secondary w-100">Show</button>
@@ -245,7 +253,8 @@
         </div>
       {% else %}
         <p class="text-muted mb-0">
-          No field duty in {{ month_start|date:"F Y" }}.
+          No field duty in {{ month_end|date:"F Y" }}
+          ({{ month_start|date:"j M Y" }} &ndash; {{ month_end|date:"j M Y" }}).
         </p>
       {% endif %}
     </div>

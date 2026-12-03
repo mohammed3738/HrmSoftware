@@ -32,7 +32,8 @@ from django.urls import reverse
 from django.utils import timezone
 from PIL import Image
 
-from website.models import Attendance, Company, Employee, FieldDuty, PayrollRun
+from website.models import (Attendance, Company, Employee, FieldDuty, PayrollRun,
+                            PayrollSettings)
 from website.services import field_duty as field_duty_service
 
 MEDIA = tempfile.mkdtemp(prefix="hrms_test_field_duty_")
@@ -802,3 +803,104 @@ class DashboardButtonTest(FieldDutyTestBase):
         self.sign_in(colleague)
         response = self.client.get(reverse("employee-dashboard"))
         self.assertNotContains(response, reverse("field-duty-log"))
+
+
+class PayrollMonthFilterTest(FieldDutyTestBase):
+    """A "month" on both field duty pages is the company's payroll cycle.
+
+    The log is read next to the attendance and the payslip for the same
+    period. While it filtered on calendar months, a 27-to-26 company saw the
+    opening days of every run on the previous page and lost the closing days
+    of the one before it, so the evidence disagreed with the payroll it is
+    evidence for.
+    """
+
+    def setUp(self):
+        super().setUp()
+        PayrollSettings.objects.create(company=self.company, from_date=27, to_date=26)
+        self.hr = User.objects.create_user(username="fdy_hr_cycle", password="pass12345")
+        self.hr.groups.add(Group.objects.get(name="HR"))
+
+    def duty_on(self, day, purpose):
+        moment = timezone.make_aware(datetime.datetime.combine(day, datetime.time(10, 0)))
+        return FieldDuty.objects.create(
+            employee=self.employee, activity=FieldDuty.Activity.MEETING,
+            purpose=purpose, started_at=moment, ended_at=moment + timedelta(hours=1),
+            start_selfie=selfie(), report=SimpleUploadedFile(
+                "mom.pdf", b"%PDF", content_type="application/pdf"),
+            start_latitude=LAT, start_longitude=LON,
+        )
+
+    def test_november_runs_from_27_october_to_26_november(self):
+        """The month picked is the one the cycle ENDS in, as a payroll run is
+        labelled (test_payroll_month_label) -- so November's field duty opens
+        on 27 October."""
+        self.duty_on(date(2026, 10, 26), "Before the cycle")
+        self.duty_on(date(2026, 10, 27), "First day of the cycle")
+        self.duty_on(date(2026, 11, 26), "Last day of the cycle")
+        self.duty_on(date(2026, 11, 27), "After the cycle")
+
+        for url in (reverse("field-duty"), reverse("field-duty-log")):
+            if url.endswith("log/"):
+                self.client.force_login(self.hr, backend="django.contrib.auth.backends.ModelBackend")
+            response = self.client.get(url, {"month": "2026-11"})
+            self.assertEqual(
+                (response.context["month_start"], response.context["month_end"]),
+                (date(2026, 10, 27), date(2026, 11, 26)), url)
+            self.assertContains(response, "First day of the cycle", msg_prefix=url)
+            self.assertContains(response, "Last day of the cycle", msg_prefix=url)
+            self.assertNotContains(response, "Before the cycle", msg_prefix=url)
+            self.assertNotContains(response, "After the cycle", msg_prefix=url)
+            # The cycle is spelled out, so nobody has to guess what November means.
+            self.assertContains(response, "27 Oct 2026", msg_prefix=url)
+
+    def test_a_calendar_month_cycle_is_left_alone(self):
+        """1-to-31 companies, and companies with no cycle configured, keep
+        exactly the calendar months this page had before."""
+        PayrollSettings.objects.update(from_date=1, to_date=31)
+        self.duty_on(date(2026, 11, 1), "First of the month")
+        self.duty_on(date(2026, 11, 30), "Last of the month")
+        self.duty_on(date(2026, 10, 31), "October")
+
+        response = self.client.get(reverse("field-duty"), {"month": "2026-11"})
+        self.assertEqual(
+            (response.context["month_start"], response.context["month_end"]),
+            (date(2026, 11, 1), date(2026, 11, 30)))
+        self.assertContains(response, "First of the month")
+        self.assertContains(response, "Last of the month")
+        self.assertNotContains(response, "October")
+
+    def test_the_default_month_is_the_open_payroll_period_not_the_calendar_one(self):
+        """On the 28th of a 27-to-26 cycle the open period is already next
+        month's -- which is the one the employee is punching into today, so
+        it is the one an unfiltered visit has to land on."""
+        from website.views_field_duty import month_range
+
+        cycle = PayrollSettings.objects.get(company=self.company)
+        for today, expected in (
+            (date(2026, 11, 28), ("2026-12", date(2026, 11, 27), date(2026, 12, 26))),
+            (date(2026, 11, 26), ("2026-11", date(2026, 10, 27), date(2026, 11, 26))),
+            (date(2026, 12, 31), ("2027-01", date(2026, 12, 27), date(2027, 1, 26))),
+        ):
+            with self.subTest(today=today):
+                from unittest.mock import patch
+                with patch("website.views_field_duty.timezone.localdate", return_value=today):
+                    start, end, value = month_range(None, self.company)
+                self.assertEqual((value, start, end), expected)
+        self.assertEqual(cycle.to_date, 26)
+
+    def test_the_log_uses_the_cycle_of_the_company_being_filtered_on(self):
+        """Each company's own cycle, since the log spans all of them."""
+        other = Company.objects.create(short_name="CAL", name="Calendar Co", phone="2",
+                                       email="cal@test.com", address="Addr")
+        PayrollSettings.objects.create(company=other, from_date=1, to_date=31)
+        self.client.force_login(self.hr, backend="django.contrib.auth.backends.ModelBackend")
+
+        mine = self.client.get(reverse("field-duty-log"),
+                               {"month": "2026-11", "company": self.company.id})
+        self.assertEqual(mine.context["month_start"], date(2026, 10, 27))
+        theirs = self.client.get(reverse("field-duty-log"),
+                                 {"month": "2026-11", "company": other.id})
+        self.assertEqual(theirs.context["month_start"], date(2026, 11, 1))
+        # The company filter still filters, not just picks a cycle.
+        self.assertEqual(theirs.context["selected_company"], str(other.id))

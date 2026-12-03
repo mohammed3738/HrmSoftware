@@ -96,6 +96,19 @@
   </dl>
   {% include 'announcements/_popup.html' %}
 
+  {% comment %}
+    The reader's own punches. Everything else on this page is about other
+    people; without this, the roles that land here had no view of their own
+    attendance at all. Hidden when the login has no employee record behind it.
+  {% endcomment %}
+  {% if today_card %}
+  <div class="row g-4 mb-4">
+    <div class="col-md-6 col-xl-4">
+      {% include "employee/_today_card.html" with card=today_card only %}
+    </div>
+  </div>
+  {% endif %}
+
   <!-- ── Pending onboarding ───────────────────────────────────────── -->
   {% if show_people_panels or show_change_approvals and pending_change_requests %}
   <div class="row g-4 mb-4">

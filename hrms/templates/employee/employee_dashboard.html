@@ -162,27 +162,7 @@
       </div>
     </section>
     {% endif %}
-    <section class="personal-card" id="attendance-today">
-      <header><h2><i class="ri-time-line" aria-hidden="true"></i> Today</h2>
-        {% if shift %}<small class="shift-label">{{ shift.shift_name }}{% if shift.shift_start_time and shift.shift_end_time %} &middot; {{ shift.shift_start_time|time:"H:i" }}&ndash;{{ shift.shift_end_time|time:"H:i" }}{% endif %}</small>{% endif %}
-      </header>
-      {% if elapsed %}
-        <div class="today-duration"><strong class="personal-number">{{ elapsed }}</strong>{% if shift_minutes %}<small>of {{ shift_duration }}</small>{% endif %}</div>
-        <p>{% if check_out %}First to last punch{% else %}Since check-in{% endif %} &middot; {{ today_status }}</p>
-        {% if shift_minutes %}<progress max="{{ shift_minutes }}" value="{{ elapsed_minutes }}" aria-label="Elapsed time against scheduled shift"></progress>{% endif %}
-      {% else %}<p>{{ today_status }}</p>{% endif %}
-      {% for punch in today_punches %}
-        <div class="today-punch"><time>{{ punch.punch_time|time:"H:i" }}</time>
-          <span class="badge {% if punch.direction|lower == 'in' %}bg-label-success{% else %}bg-label-secondary{% endif %}">{{ punch.direction|default:"Punch" }}</span>
-          {% if punch.device_id != None %}<small>Device {{ punch.device_id }}</small>{% endif %}
-        </div>
-      {% empty %}
-        {% if today_attendance %}<div class="personal-line">Check-in <b>{{ check_in|time:"H:i"|default:"&mdash;" }}</b></div>
-          <div class="personal-line">Check-out <b>{{ check_out|time:"H:i"|default:"&mdash;" }}</b></div>{% endif %}
-      {% endfor %}
-      <footer>{% if last_punch_received %}<small>Last punch received <time datetime="{{ last_punch_received|date:'c' }}">{{ last_punch_received|date:"j M, H:i" }}</time></small>{% endif %}
-        <a href="{% url 'employee_attendance_detail' employee.pk %}">View attendance or regularize</a></footer>
-    </section>
+    {% include "employee/_today_card.html" with card=today_card only %}
     <section class="personal-card" id="dashboard-leave-balance">
       <header><h2><i class="ri-flight-takeoff-line" aria-hidden="true"></i> Leave balance</h2><a href="{% url 'leave_apply' %}">Apply</a></header>
       {% if leave_balance %}

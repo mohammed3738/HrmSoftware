@@ -1,0 +1,29 @@
+{% comment %}
+Today's punches for one person, shared by the employee dashboard and the
+admin dashboard so every role sees their own attendance the same way.
+
+Expects `card` -- a dict from views._today_punch_card, which owns every rule
+about what the day adds up to. Nothing here reads the request, so the card is
+always about the person the view built it for.
+{% endcomment %}
+<section class="personal-card" id="attendance-today">
+  <header><h2><i class="ri-time-line" aria-hidden="true"></i> Today</h2>
+    {% if card.shift %}<small class="shift-label">{{ card.shift.shift_name }}{% if card.shift.shift_start_time and card.shift.shift_end_time %} &middot; {{ card.shift.shift_start_time|time:"H:i" }}&ndash;{{ card.shift.shift_end_time|time:"H:i" }}{% endif %}</small>{% endif %}
+  </header>
+  {% if card.elapsed %}
+    <div class="today-duration"><strong class="personal-number">{{ card.elapsed }}</strong>{% if card.shift_minutes %}<small>of {{ card.shift_duration }}</small>{% endif %}</div>
+    <p>{% if card.check_out %}First to last punch{% else %}Since check-in{% endif %} &middot; {{ card.status }}</p>
+    {% if card.shift_minutes %}<progress max="{{ card.shift_minutes }}" value="{{ card.elapsed_minutes }}" aria-label="Elapsed time against scheduled shift"></progress>{% endif %}
+  {% else %}<p>{{ card.status }}</p>{% endif %}
+  {% for punch in card.punches %}
+    <div class="today-punch"><time>{{ punch.punch_time|time:"H:i" }}</time>
+      <span class="badge {% if punch.direction|lower == 'in' %}bg-label-success{% else %}bg-label-secondary{% endif %}">{{ punch.direction|default:"Punch" }}</span>
+      {% if punch.device_id != None %}<small>Device {{ punch.device_id }}</small>{% endif %}
+    </div>
+  {% empty %}
+    {% if card.attendance %}<div class="personal-line">Check-in <b>{{ card.check_in|time:"H:i"|default:"&mdash;" }}</b></div>
+      <div class="personal-line">Check-out <b>{{ card.check_out|time:"H:i"|default:"&mdash;" }}</b></div>{% endif %}
+  {% endfor %}
+  <footer>{% if card.last_punch_received %}<small>Last punch received <time datetime="{{ card.last_punch_received|date:'c' }}">{{ card.last_punch_received|date:"j M, H:i" }}</time></small>{% endif %}
+    <a href="{% url 'employee_attendance_detail' card.employee.pk %}">View attendance or regularize</a></footer>
+</section>

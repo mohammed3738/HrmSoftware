@@ -3151,12 +3151,20 @@ def admin_dashboard(request):
     # employee dashboard, so the Wish button has to live on this page too --
     # without it they were the one group who could see every birthday and
     # wish nobody. Same rows the employee dashboard builds, split per card.
+    sender = Employee.objects.filter(user=user, status="Active").first()
     celebrations = _wishable_celebrations(
-        Employee.objects.filter(user=user, status="Active").first(),
-        list(_celebration_rows(birthdays, anniversary_employees, today)),
+        sender, list(_celebration_rows(birthdays, anniversary_employees, today)),
     )
     birthday_celebrations = [row for row in celebrations if row["occasion"] == "birthday"]
     anniversary_celebrations = [row for row in celebrations if row["occasion"] == "anniversary"]
+
+    # The reader's own punches for today, the same card the employee
+    # dashboard carries. HR and the other global-access roles land here
+    # instead of there, so this was the one page that showed them everybody's
+    # attendance but not their own. Skipped for a login with no employee
+    # record behind it -- a superuser account, typically -- which has no
+    # punches to show.
+    today_card = _today_punch_card(sender, today, timezone.localtime()) if sender else None
 
     # Onboarding still short of 100% (Active and Pending staff); each drops
     # off this list the moment its checklist is complete.
@@ -3219,6 +3227,7 @@ def admin_dashboard(request):
         # because it is the group-wide list the dashboard tests read.
         'birthday_celebrations': birthday_celebrations,
         'anniversary_celebrations': anniversary_celebrations,
+        'today_card': today_card,
         'leave_requests': leave_requests,
         'compoff_requests': compoff_requests,
         'correction_requests': correction_requests,
@@ -4549,6 +4558,59 @@ def _absent_today(employees, today):
     return [row for row in _dashboard_attendance(employees, today) if row.remark]
 
 
+def _today_punch_card(employee, today, local_now, attendance=None):
+    """Everything the Today card shows for one person: the shift the day is
+    measured against, the day's last few punches, the time elapsed and the
+    recorded status.
+
+    Pulled out of employee_dashboard so the admin dashboard can carry the
+    same card. HR, Admin and the other global-access roles land there rather
+    than on the employee dashboard, so they had nowhere to see their own
+    punches at all -- the same gap the Wish button had.
+
+    `attendance` is the day's row when the caller already holds it; left out,
+    it is fetched here.
+    """
+    if attendance is None:
+        attendance = Attendance.objects.filter(employee=employee, date=today).first()
+    shift = employee.shift_assignments.filter(
+        is_active=True, start_date__lte=today, end_date__gte=today
+    ).order_by("-start_date", "-pk").first()
+    elapsed = elapsed_minutes = shift_minutes = shift_duration = None
+    if shift and shift.shift_start_time and shift.shift_end_time:
+        duration = datetime.combine(today, shift.shift_end_time) - datetime.combine(today, shift.shift_start_time)
+        shift_minutes = duration.seconds // 60
+        hours, minutes = divmod(shift_minutes, 60)
+        shift_duration = f"{hours}h {minutes:02d}m" if minutes else f"{hours}h"
+    punches = employee.biometric_punches.filter(punch_date=today)
+    placeholder = _placeholder_punches(attendance)
+    check_in = attendance.in_time if attendance and not placeholder else None
+    check_out = attendance.out_time if attendance and not placeholder else None
+    if check_in is None:
+        check_in = punches.filter(direction__iexact="in").aggregate(first=Min("punch_time"))["first"]
+    status = _dashboard_recorded_status(attendance) if attendance else "No attendance record yet"
+    if check_in is not None:
+        if not attendance or status == "Absent":
+            status = "Checked in"
+        start = datetime.combine(today, check_in)
+        finish = datetime.combine(today, check_out or local_now.time())
+        if check_out and finish < start:
+            finish += timedelta(days=1)
+        if finish >= start:
+            elapsed_minutes = int((finish - start).total_seconds() // 60)
+            hours, minutes = divmod(elapsed_minutes, 60)
+            elapsed = f"{hours}h {minutes:02d}m"
+    recent = list(punches.order_by("-punch_time", "-pk")[:3])
+    recent.reverse()
+    return {
+        "employee": employee, "attendance": attendance, "shift": shift,
+        "elapsed": elapsed, "elapsed_minutes": elapsed_minutes,
+        "shift_minutes": shift_minutes, "shift_duration": shift_duration,
+        "punches": recent, "status": status, "check_in": check_in, "check_out": check_out,
+        "last_punch_received": punches.aggregate(latest=Max("received_at"))["latest"] if recent else None,
+    }
+
+
 def _upcoming_birthdays(employees, today, days=7):
     """Birthdays from today through the next `days` days, soonest first.
     Only the day and month are used (never the year, so no ages are shown).
@@ -4801,34 +4863,7 @@ def employee_dashboard(request):
         employee=employee, ended_at__isnull=True,
     ).first()
 
-    shift = employee.shift_assignments.filter(is_active=True, start_date__lte=today, end_date__gte=today).order_by("-start_date", "-pk").first()
-    elapsed = None
-    elapsed_minutes = None
-    shift_minutes = None
-    shift_duration = None
-    if shift and shift.shift_start_time and shift.shift_end_time:
-        duration = datetime.combine(today, shift.shift_end_time) - datetime.combine(today, shift.shift_start_time)
-        shift_minutes = duration.seconds // 60
-        hours, minutes = divmod(shift_minutes, 60)
-        shift_duration = f"{hours}h {minutes:02d}m" if minutes else f"{hours}h"
-    punches = employee.biometric_punches.filter(punch_date=today)
-    placeholder = _placeholder_punches(today_attendance)
-    check_in = today_attendance.in_time if today_attendance and not placeholder else None
-    check_out = today_attendance.out_time if today_attendance and not placeholder else None
-    if check_in is None:
-        check_in = punches.filter(direction__iexact="in").aggregate(first=Min("punch_time"))["first"]
-    today_status = _dashboard_recorded_status(today_attendance) if today_attendance else "No attendance record yet"
-    if check_in is not None:
-        if not today_attendance or today_status == "Absent":
-            today_status = "Checked in"
-        start = datetime.combine(today, check_in)
-        finish = datetime.combine(today, check_out or local_now.time())
-        if check_out and finish < start:
-            finish += timedelta(days=1)
-        if finish >= start:
-            elapsed_minutes = int((finish - start).total_seconds() // 60)
-            hours, minutes = divmod(elapsed_minutes, 60)
-            elapsed = f"{hours}h {minutes:02d}m"
+    today_card = _today_punch_card(employee, today, local_now, today_attendance)
     leave_apps = LeaveApplication.objects.filter(employee=employee)
     recent_requests = []
     pending_count = 0
@@ -4848,8 +4883,6 @@ def employee_dashboard(request):
     recent_requests.sort(key=lambda row: row["day"] or date.min, reverse=True)
     notices = _current_announcements(request.user, local_now)
     teammates = _dashboard_teammates(employee)
-    recent_punches = list(punches.order_by("-punch_time", "-pk")[:3])
-    recent_punches.reverse()
     from website.daily_quotes import daily_work_quote
     from website.utils.permissions import department_member_ids
     company_today = _dashboard_attendance(Employee.objects.filter(company_id=employee.company_id), today) if employee.company_id else []
@@ -4878,16 +4911,7 @@ def employee_dashboard(request):
         "company_absent": [row.employee for row in company_today if row.category == "Absent"],
         "greeting": "Good morning" if local_now.hour < 12 else "Good afternoon" if local_now.hour < 18 else "Good evening",
         "local_now": local_now,
-        "shift": shift,
-        "elapsed": elapsed,
-        "elapsed_minutes": elapsed_minutes,
-        "shift_minutes": shift_minutes,
-        "shift_duration": shift_duration,
-        "today_punches": recent_punches,
-        "check_in": check_in,
-        "check_out": check_out,
-        "today_status": today_status,
-        "last_punch_received": punches.aggregate(latest=Max("received_at"))["latest"] if recent_punches else None,
+        "today_card": today_card,
         "my_requests": recent_requests[:4],
         "my_pending_count": pending_count,
         "clarification_requests": clarification_requests,

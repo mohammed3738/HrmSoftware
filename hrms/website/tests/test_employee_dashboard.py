@@ -80,15 +80,15 @@ class EmployeeDashboardTest(TestCase):
         today = timezone.localdate()
         Attendance.objects.create(employee=self.employee, date=today, in_time=time.min,
                                   out_time=time.min, status="Absent", status_overridden=True)
-        response = self.client.get(reverse("employee-dashboard"))
-        self.assertIsNone(response.context["check_in"])
-        self.assertIsNone(response.context["elapsed"])
+        card = self.client.get(reverse("employee-dashboard")).context["today_card"]
+        self.assertIsNone(card["check_in"])
+        self.assertIsNone(card["elapsed"])
         BiometricPunch.objects.create(employee=self.employee, device_user_id="EDT001",
                                       punch_date=today, punch_time=time(0, 1), direction="IN")
-        response = self.client.get(reverse("employee-dashboard"))
-        self.assertEqual(response.context["check_in"], time(0, 1))
-        self.assertIsNone(response.context["check_out"])
-        self.assertEqual(response.context["today_status"], "Checked in")
+        card = self.client.get(reverse("employee-dashboard")).context["today_card"]
+        self.assertEqual(card["check_in"], time(0, 1))
+        self.assertIsNone(card["check_out"])
+        self.assertEqual(card["status"], "Checked in")
 
     def test_dashboard_request_link_opens_own_record_and_history(self):
         leave = LeaveApplication.objects.create(employee=self.employee, start_date=date.today(),
@@ -194,9 +194,47 @@ class EmployeeDashboardTest(TestCase):
             punch = BiometricPunch.objects.create(employee=self.employee, device_user_id="EDT001",
                 punch_date=today, punch_time=time(hour))
         response = self.client.get(reverse("employee-dashboard"))
-        self.assertEqual([p.punch_time.hour for p in response.context["today_punches"]], [12, 13, 16])
-        self.assertEqual(response.context["last_punch_received"], punch.received_at)
+        card = response.context["today_card"]
+        self.assertEqual([p.punch_time.hour for p in card["punches"]], [12, 13, 16])
+        self.assertEqual(card["last_punch_received"], punch.received_at)
         self.assertContains(response, "of 9h 30m")
+
+    def test_hr_sees_their_own_today_card_on_the_admin_dashboard(self):
+        """HR, Admin and the other global-access roles land on the admin
+        dashboard, which is entirely about other people -- it showed them
+        everybody's attendance and never their own punches."""
+        today = timezone.localdate()
+        hr_user = User.objects.create_user(username="edt_hr_today", password="pass12345")
+        hr_user.groups.add(Group.objects.get(name="HR"))
+        from .test_role_dashboards import make_employee
+        hr = make_employee(self.company, "EDTHR1", department="HR", user=hr_user)
+        ShiftAssignment.objects.create(employee=hr, shift_name="General", start_date=today,
+            end_date=today, shift_start_time=time(9), shift_end_time=time(18, 30))
+        Attendance.objects.create(employee=hr, date=today, in_time=time(11, 15), out_time=time(13, 45))
+        for hour, direction in ((11, "IN"), (13, "OUT")):
+            BiometricPunch.objects.create(employee=hr, device_user_id="EDTHR1",
+                                          punch_date=today, punch_time=time(hour, 15), direction=direction)
+
+        client = Client()
+        client.force_login(hr_user, backend="django.contrib.auth.backends.ModelBackend")
+        response = client.get(reverse("admin-dashboard"))
+        card = response.context["today_card"]
+        # Their own record, not whoever happens to be first in the company.
+        self.assertEqual(card["employee"].pk, hr.pk)
+        self.assertEqual([p.punch_time.hour for p in card["punches"]], [11, 13])
+        self.assertEqual(card["elapsed"], "2h 30m")
+        self.assertContains(response, "First to last punch")
+        self.assertContains(response, reverse("employee_attendance_detail", args=[hr.pk]))
+
+    def test_the_admin_dashboard_has_no_today_card_without_an_employee_record(self):
+        """A bare superuser login has no punches, so the card is left out
+        rather than rendered empty."""
+        admin = User.objects.create_superuser("edt_bare_today", "bare@test.com", "pass12345")
+        client = Client()
+        client.force_login(admin, backend="django.contrib.auth.backends.ModelBackend")
+        response = client.get(reverse("admin-dashboard"))
+        self.assertIsNone(response.context["today_card"])
+        self.assertNotContains(response, 'id="attendance-today"')
 
     def test_leave_balance_shown_when_present(self):
         LeaveBalance.objects.create(

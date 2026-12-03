@@ -328,17 +328,18 @@
         <div class="compoff-field"><label for="comp_off_end_time">End time</label><input type="time" id="comp_off_end_time" name="end_time" lang="en-US" step="60" required /></div>
       </div>
 
-      <div class="form-group form-check">
-        <input type="checkbox" class="form-check-input" id="comp_off_half_day" name="half_day">
-        <label class="form-check-label" for="comp_off_half_day">Half Day</label>
-        <div class="form-text">Only available when From Date and To Date are the same day.</div>
+      <div class="compoff-options-row">
+        <label class="compoff-half-day-control" for="comp_off_half_day">
+          <input type="checkbox" id="comp_off_half_day" name="half_day">
+          <span class="compoff-checkbox" aria-hidden="true"></span>
+          <span>Half day</span>
+        </label>
+        <div class="compoff-attachment-field">
+          <label for="comp_off_attachments">Attachments</label>
+          <input type="file" id="comp_off_attachments" name="attachments" multiple accept=".pdf,.png,.jpg,.jpeg,.doc,.docx,.xls,.xlsx">
+        </div>
       </div>
-
-      <div class="form-group">
-        <label for="comp_off_attachments">Attachments</label>
-        <input type="file" id="comp_off_attachments" name="attachments" multiple class="form-control" accept=".pdf,.png,.jpg,.jpeg,.doc,.docx,.xls,.xlsx">
-        <small class="text-muted">Multiple files are supported. Maximum 10 MB per file.</small>
-      </div>
+      <div class="compoff-help-text">Half day is available when From date and To date are the same day. Multiple attachments are supported.</div>
 
       <div class="form-group">
         <label>Reason</label>
@@ -413,6 +414,16 @@
   #compOffModal .form-group { margin-bottom: .55rem; }
   #compOffModal .compoff-date-row { display: grid; grid-template-columns: 1fr 1fr; gap: .65rem; }
   #compOffModal .compoff-field label { display:block; margin-bottom:.2rem; }
+  #compOffModal .compoff-options-row { display:grid; grid-template-columns:minmax(7rem,.8fr) minmax(0,1.7fr); align-items:end; gap:.55rem; margin:.15rem 0 .2rem; }
+  #compOffModal .compoff-half-day-control { position:relative; display:flex; align-items:center; gap:.4rem; min-height:2.25rem; margin:0; padding:.35rem .45rem; border:1px solid #cbd5e1; border-radius:.45rem; color:#26344d; font-size:.85rem; font-weight:600; cursor:pointer; }
+  #compOffModal .compoff-half-day-control input { position:absolute; opacity:0; pointer-events:none; }
+  #compOffModal .compoff-checkbox { width:1rem; height:1rem; flex:0 0 1rem; border:1.5px solid #94a3b8; border-radius:.25rem; background:#fff; }
+  #compOffModal .compoff-half-day-control input:checked + .compoff-checkbox { position:relative; border-color:#1268dc; background:#1268dc; }
+  #compOffModal .compoff-half-day-control input:checked + .compoff-checkbox::after { content:"✓"; position:absolute; inset:0; display:grid; place-items:center; color:#fff; font-size:.7rem; line-height:1; font-weight:800; }
+  #compOffModal .compoff-half-day-control input:disabled + .compoff-checkbox { background:#f1f5f9; border-color:#cbd5e1; }
+  #compOffModal .compoff-attachment-field label { display:block; margin:0 0 .2rem; font-size:.8rem; font-weight:600; color:#26344d; }
+  #compOffModal .compoff-attachment-field input[type=file] { display:block; width:100%; min-height:2.25rem; padding:.25rem .35rem; border:1px solid #cbd5e1; border-radius:.45rem; background:#fff; font-size:.72rem; color:#475569; }
+  #compOffModal .compoff-help-text { margin:0 0 .55rem; color:#64748b; font-size:.72rem; line-height:1.3; }
   #compOffModal textarea { min-height: 3.2rem; max-height: 5rem; }
   #correctionModal .modal-title { display:flex; align-items:center; gap:.6rem; font-weight:700; font-size:0; margin:0 2rem .9rem 0; color:#1268dc; }
   #correctionModal .modal-title::before { content:"◷"; color:#111827; font-size:1.6rem; }
@@ -435,6 +446,10 @@
     #compOffModal .policy-summary-grid { grid-template-columns: 1fr; }
     #compOffModal .policy-summary-grid > div { padding: .35rem .5rem; }
     #compOffModal .compoff-date-row { gap: .45rem; }
+    #compOffModal .compoff-options-row { grid-template-columns:minmax(6.2rem,.75fr) minmax(0,1.7fr); gap:.4rem; }
+    #compOffModal .compoff-half-day-control { min-height:2rem; padding:.25rem .35rem; font-size:.76rem; }
+    #compOffModal .compoff-attachment-field label { font-size:.74rem; }
+    #compOffModal .compoff-attachment-field input[type=file] { min-height:2rem; font-size:.65rem; }
     #compOffModal .form-actions { margin-top: .35rem; }
     #correctionModal .modal-title::after { font-size:1.15rem; }
     #correctionModal .form-group { margin-bottom:.55rem; }

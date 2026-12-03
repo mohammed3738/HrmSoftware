@@ -111,10 +111,10 @@
 </div>
 <style>
   #fieldDutyCaptureModal .modal-dialog { width: min(32rem, calc(100% - 1rem)); max-width: none; margin: .5rem auto; }
-  #fieldDutyCaptureModal .modal-content { max-height: calc(100dvh - 1rem); overflow: hidden; }
-  #fieldDutyCaptureModal .modal-body { overflow: hidden; padding: .8rem 1rem; }
+  #fieldDutyCaptureModal .modal-content { max-height: calc(100dvh - 1rem); overflow: hidden; display: flex; flex-direction: column; }
+  #fieldDutyCaptureModal .modal-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: .8rem 1rem; }
   #fieldDutyCaptureModal #field-duty-stage { max-height: min(42vh, 20rem); }
-  #fieldDutyCaptureModal .modal-footer { padding: .65rem 1rem; gap: .5rem; flex-wrap: nowrap; }
+  #fieldDutyCaptureModal .modal-footer { position: sticky; bottom: 0; z-index: 3; background: #fff; padding: .65rem 1rem; gap: .5rem; flex-wrap: nowrap; }
   @media (max-width: 575px) {
     #fieldDutyCaptureModal .modal-header { padding: .65rem .85rem; }
     #fieldDutyCaptureModal .modal-title { font-size: 1rem; }

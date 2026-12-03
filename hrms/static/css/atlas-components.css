@@ -339,6 +339,22 @@ body { font-family: var(--atlas-font); background: var(--atlas-canvas); }
   flex: 0 0 auto;
 }
 .attendance-sync-notice strong { color: #064f88; font-weight: 800; }
+.attendance-policy-guidance {
+  display: flex;
+  align-items: flex-start;
+  gap: .6rem;
+  margin: .75rem 0 1rem;
+  padding: .7rem .8rem;
+  color: #174a78;
+  background: #eef8ff;
+  border: 1px solid #9bd0f5;
+  border-left: 4px solid #1684d8;
+  border-radius: .55rem;
+  font-size: .88rem;
+  line-height: 1.45;
+}
+.attendance-policy-guidance i { color: #087dcc; font-size: 1.1rem; flex: 0 0 auto; margin-top: .1rem; }
+.attendance-policy-guidance strong { color: #07518b; }
 @media (max-width: 575px) {
   .attendance-sync-notice { align-items: flex-start; padding: .7rem .8rem; font-size: .88rem; }
 }

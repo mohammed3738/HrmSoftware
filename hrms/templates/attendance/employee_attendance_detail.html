@@ -278,31 +278,9 @@
 
 
       <!-- ── Minutes of Meeting ─────────────────────────────────────── -->
-      <div class="form-group">
-        <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-weight:600;">
-          <input type="checkbox" id="is_mom" name="is_mom" style="width:auto;margin:0;">
-          MoM (Minutes of Meeting)
-        </label>
-        <small style="color:#6c757d;">
-          Tick this if the time was spent on a call, then record the call timings and attach the minutes.
-        </small>
-      </div>
-
-      <div id="momFields">
-        <div class="form-group">
-          <label>Meeting In-Call Time</label>
-          <input type="time" id="meeting_in_time" name="meeting_in_time" disabled />
-        </div>
-
-        <div class="form-group">
-          <label>Meeting Out-Call Time</label>
-          <input type="time" id="meeting_out_time" name="meeting_out_time" disabled />
-        </div>
-
-        <div class="form-group">
-          <label>Minutes of Meeting Attachment</label>
-          <input type="file" id="mom_attachment" name="mom_attachment" disabled />
-        </div>
+      <div class="attendance-policy-guidance" role="note">
+        <i class="ri-information-line" aria-hidden="true"></i>
+        <div><strong>Attendance correction policy</strong><br>Meetings, deliveries, or site attendance regularization is not available here. For future meetings, deliveries, or site visits, please use <strong>Field Duty</strong> so the activity is recorded through the appropriate HR process.</div>
       </div>
       <div class="form-group">
         <label>Reason</label>
@@ -419,6 +397,13 @@
     box-shadow: 0 6px 20px rgba(0, 0, 0, 0.25);
     position: relative;
   }
+  #correctionModal .modal-form,
+  #compOffModal .modal-form {
+    flex: 1 1 auto;
+    min-height: 0;
+  }
+  #correctionModal .modal-form { overflow-y: auto; }
+  #compOffModal .modal-form { overflow-y: auto; }
   #compOffModal .policy-card { margin-bottom: .45rem; padding: .65rem .75rem; }
   #compOffModal .policy-card-heading { gap: .5rem; }
   #compOffModal .policy-summary-grid { gap: .4rem; margin-top: .55rem; }
@@ -439,6 +424,9 @@
   #correctionModal input:focus, #correctionModal textarea:focus, #compOffModal input[type="time"]:focus { border-color:#1268dc; box-shadow:0 0 0 .18rem rgba(18,104,220,.12); outline:0; }
   #correctionModal .form-actions { display:flex; justify-content:space-between; gap:.75rem; margin-top:.8rem; padding-top:.75rem; border-top:1px solid #e5e7eb; }
   #correctionModal .form-actions button { min-width:8rem; }
+  #correctionModal .modal-form { overflow-y:auto; }
+  #correctionModal .form-actions, #compOffModal .form-actions { position:sticky; bottom:0; z-index:3; background:#fff; }
+  #compOffModal .modal-form { min-height:0; max-height:100%; overflow-y:auto; padding-right:.15rem; }
   @media (max-width: 575px) {
     .custom-modal { padding: .5rem; }
     .custom-modal-content { padding: 12px 14px; border-radius: 14px; max-height: calc(100dvh - 1rem); }

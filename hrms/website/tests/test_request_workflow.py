@@ -114,6 +114,22 @@ class RequestWorkflowTest(TestCase):
         self.login(self.lead.user)
         self.assertContains(self.client.get(reverse("my-approvals-kind", args=["comp-off"])), 'value="approve"')
 
+    def test_hr_can_view_all_request_types_without_approval_authority(self):
+        hr = User.objects.create_user("workflow_hr", password="pass")
+        hr.groups.add(Group.objects.get(name="HR"))
+        LeaveApplication.objects.create(
+            employee=self.outsider,
+            start_date=date(2026, 6, 2),
+            end_date=date(2026, 6, 2),
+            reason="Company-wide HR visibility",
+        )
+        self.login(hr)
+        response = self.client.get(reverse("my-approvals-kind", args=["leave"]))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Company-wide HR visibility")
+        self.assertTrue(response.context["can_view_all"])
+        self.assertNotContains(response, 'value="approve"')
+
     def test_export_all_types_statuses_and_scope_with_safe_cells(self):
         for status in ("Pending", "Approved", "Rejected"):
             LeaveApplication.objects.create(employee=self.member, start_date=date(2026, 6, 1), end_date=date(2026, 6, 1), status=status, reason="=unsafe")

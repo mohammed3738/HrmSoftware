@@ -32,8 +32,11 @@ FEATURES = {"leave": "leave_management", "correction": "attendance_corrections",
 
 def blanket_access(user, kind):
     if kind == "profile":
-        return can_approve_self_changes(user)
-    return user.is_staff or user.is_superuser or has_feature_permission(user, FEATURES[kind], "approve")
+        return (can_approve_self_changes(user)
+                or has_feature_permission(user, "request_history_all", "view"))
+    return (user.is_staff or user.is_superuser
+            or has_feature_permission(user, FEATURES[kind], "approve")
+            or has_feature_permission(user, "request_history_all", "view"))
 
 
 def can_decide(user, record, kind):
@@ -88,7 +91,8 @@ def history(request, kind, pk=None, approval_mode=False, verification_mode=False
         elif scope == "all":
             if not blanket_access(user, key):
                 return records.none()
-            if key == "profile" and not can_approve_changes(user):
+            if (key == "profile" and not can_approve_changes(user)
+                    and not has_feature_permission(user, "request_history_all", "view")):
                 records = decidable_self_requests(user, records)
         else:
             records = records.filter(**{person_field + "__in": reports if scope == "team" else own})

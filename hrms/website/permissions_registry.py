@@ -68,6 +68,8 @@ FEATURES = [
      "has_view": True, "has_create": True, "has_edit": True, "has_approve": True, "sort_order": 10},
     {"key": "comp_off", "name": "Comp-Off", "category": "Leave & Comp-Off",
      "has_view": True, "has_create": True, "has_edit": True, "has_approve": True, "sort_order": 20},
+    {"key": "request_history_all", "name": "View All Employee Requests", "category": "Requests & Approvals",
+     "has_view": True, "has_create": False, "has_edit": False, "has_approve": False, "sort_order": 10},
 
     {"key": "salary_structure", "name": "Salary Structure & History", "category": "Compensation",
      "has_view": True, "has_create": True, "has_edit": True, "has_approve": False, "sort_order": 10},
@@ -166,8 +168,10 @@ SEED_GRANTS = {
     ("shift_roster", "view"): _ALL_STAFF,
     ("shift_roster", "edit"): _ALL_STAFF,
     ("shift_roster", "create"): _ALL_STAFF,
-    # Everyone sees their own correction / comp-off requests; seeing the
-    # whole company's goes with approving them, so HR sees only its own.
+    # Everyone sees their own correction / comp-off requests. Company-wide
+    # read-only request visibility is separately controlled by
+    # request_history_all, so HR can monitor every request without receiving
+    # approval authority.
     ("attendance_corrections", "view"): _NOT_HR,
     ("attendance_corrections", "approve"): _NOT_HR,
     # Raising a correction for someone else's attendance (your own needs no grant).
@@ -198,6 +202,10 @@ SEED_GRANTS = {
     ("comp_off", "approve"): _NOT_HR,
     # Raising a comp-off for someone else ("create" is the Excel import).
     ("comp_off", "edit"): _NOT_HR,
+    # This is a read-only visibility scope. It does not grant approval or
+    # rejection authority; those remain controlled by each request feature's
+    # approve permission and reporting-line rules.
+    ("request_history_all", "view"): ("Super Admin", "Admin", "HR"),
 
     # ── Compensation ──────────────────────────────────────────────────
     # HR drafts a structure; changing an existing one stays with Admin.

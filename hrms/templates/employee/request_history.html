@@ -58,7 +58,7 @@
       {% if record.reason %}<div><b>Reason</b> {% include 'partials/request_note.html' with text=record.reason %}</div>{% endif %}
       {% if record.rejection_reason or record.decision_note %}<div><b>Review note</b> {% firstof record.rejection_reason record.decision_note as review_note %}{% include 'partials/request_note.html' with text=review_note %}</div>{% endif %}
       {% if kind == 'comp-off' %}
-        <p><b>Verification:</b> {{ record.get_verification_status_display }}{% if record.verified_by %} &middot; {{ record.verified_by.get_full_name|default:record.verified_by.username }} &middot; {{ record.verified_at|date:"j M Y, H:i" }}{% endif %}</p>
+        <p><b>Verification:</b> {% if record.verification_required %}{{ record.get_verification_status_display }}{% else %}<span class="text-muted">Not required for this department</span>{% endif %}{% if record.verified_by %} &middot; {{ record.verified_by.get_full_name|default:record.verified_by.username }} &middot; {{ record.verified_at|date:"j M Y, H:i" }}{% endif %}</p>
         {% if record.verification_note %}<div><b>Verification remarks</b> {% include 'partials/request_note.html' with text=record.verification_note %}</div>{% endif %}
         {% if record.clarification_note %}<div><b>Employee clarification</b> {% include 'partials/request_note.html' with text=record.clarification_note %}</div>{% endif %}
         <div class="request-attachments"><b>Attachments</b>{% for attachment in record.attachments.all %}<a href="{% url 'download-compoff-attachment' attachment.pk %}" target="_blank">{{ attachment.original_name|default:"Attachment" }}</a>{% empty %}<span class="text-muted">None</span>{% endfor %}</div>

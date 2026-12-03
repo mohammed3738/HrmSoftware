@@ -199,7 +199,7 @@
               <option value="">Not assigned</option>
               {% for emp in employees %}{% if emp.user_id %}<option value="{{ emp.id }}">{{ emp.first_name }} {{ emp.last_name }} ({{ emp.employee_code }})</option>{% endif %}{% endfor %}
             </select>
-            <div class="form-text">Checks work before approval or rejection. Cannot verify their own request. Unassigned departments cannot complete new comp-off approvals.</div>
+            <div class="form-text">Checks work before approval or rejection. Cannot verify their own request. If no verifier is assigned, comp-off requests from this department go directly to the normal approval flow.</div>
           </div>
           <div class="alert alert-info small mb-0">
             <i class="ri-information-line me-1"></i>

@@ -3,6 +3,10 @@
 <div class="container-xxl flex-grow-1 container-p-y">
   {% include "attendance/_late_attendance_policy.html" %}
   <header class="atlas-page-heading"><h1>Attendance Records</h1></header>
+  <div class="attendance-sync-notice" role="status" aria-label="Automatic attendance synchronization">
+    <i class="ri-refresh-line" aria-hidden="true"></i>
+    <div><strong>Attendance stays up to date automatically.</strong><br class="d-sm-none"> Records are synchronised every 2 hours to keep information accurate while maintaining a smooth, responsive experience.</div>
+  </div>
   <div class="card p-3">
 
     <!-- 🔹 Date navigation + employee search. Phones: search on top at full

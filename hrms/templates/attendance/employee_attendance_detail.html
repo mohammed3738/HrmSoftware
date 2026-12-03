@@ -27,6 +27,10 @@
                 {% if request.user|has_feature:"attendance_review:view" %}<a href="{% url 'attendance' %}" class="btn btn-sm btn-outline-secondary">Attendance records</a>{% endif %}
             </div>
     </header>
+    <div class="attendance-sync-notice" role="status" aria-label="Automatic attendance synchronization">
+        <i class="ri-refresh-line" aria-hidden="true"></i>
+        <div><strong>Attendance stays up to date automatically.</strong><br class="d-sm-none"> Records are synchronised every 2 hours to keep information accurate while maintaining a smooth, responsive experience.</div>
+    </div>
     <div class="attendance-content">
         <details class="personal-card attendance-filters" {% if from_date or to_date %}open{% endif %}><summary>Filters and downloads</summary>
         <form method="GET" class="row g-2 align-items-end mb-3">

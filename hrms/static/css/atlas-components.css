@@ -314,6 +314,34 @@ body { font-family: var(--atlas-font); background: var(--atlas-canvas); }
 .person-initial { border-radius: 50%; font-style: normal; font-weight: 600; }
 
 .attendance-filters { margin-bottom: .8rem; padding-block: .8rem; }
+.attendance-sync-notice {
+  display: flex;
+  align-items: center;
+  gap: .7rem;
+  margin: 0 0 1rem;
+  padding: .9rem 1.1rem;
+  color: #123f68;
+  background: linear-gradient(110deg, #e0f2ff 0%, #f5fbff 58%, #eef8ff 100%);
+  border: 2px solid #8ac9f5;
+  border-left: 6px solid #087dcc;
+  border-radius: .8rem;
+  box-shadow: 0 6px 18px rgba(8, 125, 204, .16);
+}
+.attendance-sync-notice i {
+  display: grid;
+  place-items: center;
+  width: 2.15rem;
+  height: 2.15rem;
+  color: #fff;
+  background: #087dcc;
+  border-radius: 50%;
+  font-size: 1.25rem;
+  flex: 0 0 auto;
+}
+.attendance-sync-notice strong { color: #064f88; font-weight: 800; }
+@media (max-width: 575px) {
+  .attendance-sync-notice { align-items: flex-start; padding: .7rem .8rem; font-size: .88rem; }
+}
 .attendance-filters summary { cursor: pointer; font-weight: 600; }
 .attendance-filters form { margin-top: .6rem; }
 .attendance-summary { flex-direction: row; align-items: center; flex-wrap: wrap; gap: 1rem 2.2rem; margin-bottom: 1rem; }

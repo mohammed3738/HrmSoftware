@@ -18,7 +18,9 @@ from django.views.decorators.http import require_POST
 
 from .models import Employee, CompOffRequest, AuditLog
 from .services.audit import log_audit
-from .services.compoff_verification import verification_requests, verification_error
+from .services.compoff_verification import (
+    verification_requests, verification_error, verification_required,
+)
 from .services.employee_changes import (
     can_approve_changes, can_approve_self_changes, can_decide_change_request,
     decidable_self_requests, apply_change_request, reject_change_request, ChangeRequestError,
@@ -120,6 +122,7 @@ def history(request, kind, pk=None, approval_mode=False, verification_mode=False
         record.decisions = []
         record.can_decide = can_decide(user, record, kind) and not verification_mode
         record.can_verify = verification_mode and record.status == "Pending" and record.verification_status != "verified"
+        record.verification_required = kind == "comp-off" and verification_required(record)
         record.verification_blocked = kind == "comp-off" and bool(verification_error(record))
     for event in AuditLog.objects.filter(target_type=groups[kind][1].model.__name__, target_id__in=visible).select_related("actor").order_by("created_at", "pk"):
         visible[event.target_id].decisions.append(event)

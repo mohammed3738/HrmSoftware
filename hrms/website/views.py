@@ -4610,8 +4610,17 @@ def _upcoming_employee_holidays(employee, today):
     return upcoming_holidays
 
 
-def _anniversary_employees(employee, today):
-    return Employee.objects.filter(company=employee.company, status="Active",
+def _anniversary_employees(employees, today):
+    """This month's work anniversaries among `employees`.
+
+    Takes a queryset rather than one person, the same shape as
+    _upcoming_birthdays, so the caller owns the scope: a dashboard passes
+    whoever that reader may see, and a wish passes the one recipient. It used
+    to hard-code the sender's own company, which is what stopped HR -- who
+    sees every company's anniversaries on the admin dashboard -- from wishing
+    most of them.
+    """
+    return employees.filter(status="Active",
         date_of_joining__month=today.month, date_of_joining__lt=date(today.year, 1, 1),
     ).order_by("date_of_joining__day", "first_name")
 
@@ -4642,8 +4651,10 @@ def _wishable_celebrations(sender, celebrations):
 
     The rules are send_celebration_wish's, so a button never appears for a
     POST that would be refused: a wish needs an active employee record as its
-    sender, nobody wishes themselves, and a work anniversary stays inside the
-    sender's own company while a birthday is group-wide."""
+    sender, and nobody wishes themselves. Both occasions are group-wide --
+    anniversaries used to stop at the sender's own company, which left HR
+    looking at a list of anniversaries across every company with a Wish
+    button on almost none of them."""
     sent = set()
     if sender is not None and celebrations:
         sent = set(sender.wishes_sent.filter(event_date__in={e["date"] for e in celebrations})
@@ -4651,10 +4662,7 @@ def _wishable_celebrations(sender, celebrations):
     for event in celebrations:
         person = event["person"]
         event["sent"] = (person.pk, event["occasion"], event["date"]) in sent
-        event["can_wish"] = bool(
-            sender is not None and person.pk != sender.pk
-            and (event["occasion"] == "birthday" or person.company_id == sender.company_id)
-        )
+        event["can_wish"] = sender is not None and person.pk != sender.pk
     return celebrations
 
 
@@ -4672,7 +4680,14 @@ def send_celebration_wish(request, recipient_id, occasion):
     and Admin land on the admin dashboard, which lists the same birthdays and
     anniversaries, and they were the one group with no way to wish anybody.
     The only requirement of a sender is an active employee record, because a
-    wish carries a person's name."""
+    wish carries a person's name.
+
+    Both occasions reach across companies. The group is one workplace for
+    this purpose -- the birthday list has always been group-wide, and an
+    anniversary that is worth showing HR is worth letting them wish. What is
+    still checked is that the occasion is real: the date posted must be a
+    birthday or joining anniversary the recipient actually has, so a wish
+    cannot be recorded against an arbitrary day."""
     requested = request.POST.get("next", "")
     back = reverse(requested if requested in WISH_RETURN_ROUTES else "employee-dashboard")
 
@@ -4685,7 +4700,7 @@ def send_celebration_wish(request, recipient_id, occasion):
     recipients = Employee.objects.filter(pk=recipient_id, status="Active").exclude(pk=sender.pk)
     today = timezone.localdate()
     birthdays = _upcoming_birthdays(recipients, today) if occasion == "birthday" else []
-    anniversaries = _anniversary_employees(sender, today).filter(pk__in=recipients) if occasion == "anniversary" else []
+    anniversaries = _anniversary_employees(recipients, today) if occasion == "anniversary" else []
     for event in _celebration_rows(birthdays, anniversaries, today):
         if event["date"].isoformat() == request.POST.get("event_date"):
             CelebrationWish.objects.get_or_create(sender=sender, recipient=event["person"],
@@ -4769,7 +4784,13 @@ def employee_dashboard(request):
     birthdays = _upcoming_birthdays(Employee.objects.filter(status="Active"), today)
     celebrations = _wishable_celebrations(
         employee if employee.status == "Active" else None,
-        list(_celebration_rows(birthdays, _anniversary_employees(employee, today), today)),
+        list(_celebration_rows(
+            birthdays,
+            # Birthdays are group-wide here (above); the anniversary card
+            # stays the employee's own company, which is the colleagues they
+            # would actually congratulate. Wishing is not limited to it.
+            _anniversary_employees(Employee.objects.filter(company_id=employee.company_id), today),
+            today)),
     )
     my_birthday_today = any(b["is_today"] and b["employee"].pk == employee.pk for b in birthdays)
 

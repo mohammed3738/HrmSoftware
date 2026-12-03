@@ -90,12 +90,35 @@ class UpcomingBirthdaysTest(TestCase):
         self.client.force_login(recipient.user, backend="django.contrib.auth.backends.ModelBackend")
         self.assertContains(self.client.get(reverse("employee-dashboard")), "SENDER X wished you a happy birthday")
         self.assertEqual(self.client.post(url, payload).status_code, 404)
+
+    def test_an_anniversary_in_another_company_can_be_wished(self):
+        """Both occasions reach across companies. The group is one workplace
+        for this purpose, and an anniversary HR is shown is one HR can wish."""
+        today = timezone.localdate()
+        sender = self._emp("SENDER", None, user=User.objects.create_user("x_sender"))
         other = self._emp("OTHER", None, company=self.other_company)
         Employee.objects.filter(pk=other.pk).update(date_of_joining=born_on(today, 5))
+        self.client.force_login(sender.user, backend="django.contrib.auth.backends.ModelBackend")
         url = reverse("send-celebration-wish", args=[other.pk, "anniversary"])
-        self.assertEqual(self.client.post(url, payload).status_code, 404)
+        self.assertEqual(self.client.post(url, {"event_date": today.isoformat()}).status_code, 302)
+        self.assertEqual(other.wishes_received.count(), 1)
 
-    def test_hr_can_wish_from_the_admin_dashboard(self):
+    def test_a_wish_still_needs_a_real_occasion_on_the_posted_date(self):
+        """Dropping the company rule must not drop the occasion check: the
+        date posted has to be one the recipient actually has."""
+        today = timezone.localdate()
+        sender = self._emp("SENDER", None, user=User.objects.create_user("x_fake"))
+        nobody = self._emp("NOBODY", None)              # no birthday, joined this year
+        nobody.date_of_joining = today
+        nobody.save(update_fields=["date_of_joining"])
+        self.client.force_login(sender.user, backend="django.contrib.auth.backends.ModelBackend")
+        for occasion in ("birthday", "anniversary"):
+            resp = self.client.post(reverse("send-celebration-wish", args=[nobody.pk, occasion]),
+                                    {"event_date": today.isoformat()})
+            self.assertEqual(resp.status_code, 404, occasion)
+        self.assertEqual(nobody.wishes_received.count(), 0)
+
+    def test_hr_can_wish_every_company_from_the_admin_dashboard(self):
         """HR lands on the admin dashboard, not the self-service one, and its
         Birthdays card used to carry no Wish button at all -- so the one role
         whose job this is was the only role that could not wish anybody."""
@@ -106,15 +129,30 @@ class UpcomingBirthdaysTest(TestCase):
         mate = self._emp("MATE", born_on(today))
         mate.date_of_joining = born_on(today, 5)
         mate.save(update_fields=["date_of_joining"])
+        # The admin dashboard lists every company, so HR has to be able to
+        # wish every company -- this row is the one the old rule refused.
+        far = self._emp("FAR", born_on(today), company=self.other_company)
+        far.date_of_joining = born_on(today, 3)
+        far.save(update_fields=["date_of_joining"])
 
         client = Client()
         client.force_login(hr_user, backend="django.contrib.auth.backends.ModelBackend")
         dashboard = client.get(reverse("admin-dashboard"))
         self.assertEqual(dashboard.status_code, 200)
         self.assertEqual(
-            [row["person"].employee_code for row in dashboard.context["birthday_celebrations"]], ["MATE"])
-        self.assertTrue(all(row["can_wish"] for row in dashboard.context["birthday_celebrations"]))
+            sorted(row["person"].employee_code for row in dashboard.context["birthday_celebrations"]),
+            ["FAR", "MATE"])
+        for card in ("birthday_celebrations", "anniversary_celebrations"):
+            self.assertTrue(dashboard.context[card], card)
+            self.assertTrue(all(row["can_wish"] for row in dashboard.context[card]), card)
         self.assertContains(dashboard, "Send birthday wish to")
+        self.assertContains(dashboard, "Send anniversary wish to")
+
+        for occasion in ("birthday", "anniversary"):
+            self.assertEqual(client.post(reverse("send-celebration-wish", args=[far.pk, occasion]),
+                                         {"event_date": today.isoformat(),
+                                          "next": "admin-dashboard"}).status_code, 302)
+        self.assertEqual(far.wishes_received.count(), 2)
 
         payload = {"event_date": today.isoformat(), "next": "admin-dashboard"}
         for occasion in ("birthday", "anniversary"):
@@ -124,7 +162,8 @@ class UpcomingBirthdaysTest(TestCase):
         self.assertEqual(
             sorted(mate.wishes_received.values_list("occasion", flat=True)), ["anniversary", "birthday"])
         self.assertEqual(mate.wishes_received.first().sender_id, hr.pk)
-        self.assertContains(client.get(reverse("admin-dashboard")), "Wish sent", count=2)
+        # Two occasions each, for the colleague and for the other company's.
+        self.assertContains(client.get(reverse("admin-dashboard")), "Wish sent", count=4)
 
     def test_a_login_with_no_employee_record_is_told_why_it_cannot_wish(self):
         today = timezone.localdate()

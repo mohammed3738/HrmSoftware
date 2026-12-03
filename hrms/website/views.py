@@ -3147,6 +3147,17 @@ def admin_dashboard(request):
 
     birthdays = _upcoming_birthdays(active_qs if selected_company and global_scope else Employee.objects.filter(status="Active"), today)
 
+    # HR, Admin and the other global-access roles land here rather than on the
+    # employee dashboard, so the Wish button has to live on this page too --
+    # without it they were the one group who could see every birthday and
+    # wish nobody. Same rows the employee dashboard builds, split per card.
+    celebrations = _wishable_celebrations(
+        Employee.objects.filter(user=user, status="Active").first(),
+        list(_celebration_rows(birthdays, anniversary_employees, today)),
+    )
+    birthday_celebrations = [row for row in celebrations if row["occasion"] == "birthday"]
+    anniversary_celebrations = [row for row in celebrations if row["occasion"] == "anniversary"]
+
     # Onboarding still short of 100% (Active and Pending staff); each drops
     # off this list the moment its checklist is complete.
     # The card shows the most urgent few -- past the window first, then the
@@ -3203,7 +3214,11 @@ def admin_dashboard(request):
         'pending_corrections': pending_corrections,
         # Lists
         'recent_joiners': recent_joiners,
-        'anniversary_employees': anniversary_employees,
+        # Birthdays and anniversaries go to the cards as celebration rows,
+        # which carry the Wish button's state; `birthdays` stays as well
+        # because it is the group-wide list the dashboard tests read.
+        'birthday_celebrations': birthday_celebrations,
+        'anniversary_celebrations': anniversary_celebrations,
         'leave_requests': leave_requests,
         'compoff_requests': compoff_requests,
         'correction_requests': correction_requests,
@@ -4602,22 +4617,71 @@ def _anniversary_employees(employee, today):
 
 
 def _celebration_rows(birthdays, anniversaries, today):
+    """One row per wishable occasion. Birthdays keep is_today / days_away so
+    a card can label them Today / Tomorrow without a second pass over
+    _upcoming_birthdays."""
     from calendar import monthrange
 
     for birthday in birthdays:
-        yield {"person": birthday["employee"], "date": birthday["date"], "occasion": "birthday", "label": "Birthday"}
+        yield {"person": birthday["employee"], "date": birthday["date"], "occasion": "birthday",
+               "label": "Birthday", "is_today": birthday["is_today"],
+               "days_away": birthday["days_away"]}
     for person in anniversaries:
         joined = person.date_of_joining
         day = min(joined.day, monthrange(today.year, joined.month)[1])
         years = today.year - joined.year
         yield {"person": person, "date": date(today.year, joined.month, day), "occasion": "anniversary",
-               "label": f"{years}-year work anniversary"}
+               "label": f"{years}-year work anniversary", "years": years,
+               "is_today": date(today.year, joined.month, day) == today, "days_away": None}
+
+
+def _wishable_celebrations(sender, celebrations):
+    """Flag each row with whether `sender` may wish it and whether they
+    already have, so a Wish button and its "Wish sent" state are decided in
+    one place for every dashboard that shows them.
+
+    The rules are send_celebration_wish's, so a button never appears for a
+    POST that would be refused: a wish needs an active employee record as its
+    sender, nobody wishes themselves, and a work anniversary stays inside the
+    sender's own company while a birthday is group-wide."""
+    sent = set()
+    if sender is not None and celebrations:
+        sent = set(sender.wishes_sent.filter(event_date__in={e["date"] for e in celebrations})
+                   .values_list("recipient_id", "occasion", "event_date"))
+    for event in celebrations:
+        person = event["person"]
+        event["sent"] = (person.pk, event["occasion"], event["date"]) in sent
+        event["can_wish"] = bool(
+            sender is not None and person.pk != sender.pk
+            and (event["occasion"] == "birthday" or person.company_id == sender.company_id)
+        )
+    return celebrations
+
+
+# Dashboards that carry a Wish button. The form posts the name of the one it
+# was clicked on so the sender lands back where they were -- a whitelist of
+# route names rather than a URL, so it can never be turned into a redirect to
+# somewhere else.
+WISH_RETURN_ROUTES = frozenset({"employee-dashboard", "admin-dashboard"})
 
 
 @login_required
 @require_http_methods(["POST"])
 def send_celebration_wish(request, recipient_id, occasion):
-    sender = get_object_or_404(Employee, user=request.user, status="Active")
+    """Record one wish. Open to every role, not just self-service ones: HR
+    and Admin land on the admin dashboard, which lists the same birthdays and
+    anniversaries, and they were the one group with no way to wish anybody.
+    The only requirement of a sender is an active employee record, because a
+    wish carries a person's name."""
+    requested = request.POST.get("next", "")
+    back = reverse(requested if requested in WISH_RETURN_ROUTES else "employee-dashboard")
+
+    sender = Employee.objects.filter(user=request.user, status="Active").first()
+    if sender is None:
+        messages.error(request, "Your login isn't linked to an active employee record, "
+                                "so a wish would have no sender.")
+        return redirect(back)
+
     recipients = Employee.objects.filter(pk=recipient_id, status="Active").exclude(pk=sender.pk)
     today = timezone.localdate()
     birthdays = _upcoming_birthdays(recipients, today) if occasion == "birthday" else []
@@ -4626,7 +4690,7 @@ def send_celebration_wish(request, recipient_id, occasion):
         if event["date"].isoformat() == request.POST.get("event_date"):
             CelebrationWish.objects.get_or_create(sender=sender, recipient=event["person"],
                                                   occasion=occasion, event_date=event["date"])
-            return redirect(reverse("employee-dashboard") + "#celebrations")
+            return redirect(back + "#celebrations")
     raise Http404("This celebration is no longer available.")
 
 
@@ -4703,11 +4767,10 @@ def employee_dashboard(request):
 
     # Everybody's birthdays, across every company in the group.
     birthdays = _upcoming_birthdays(Employee.objects.filter(status="Active"), today)
-    celebrations = list(_celebration_rows(birthdays, _anniversary_employees(employee, today), today))
-    sent = set(employee.wishes_sent.filter(event_date__in={e["date"] for e in celebrations})
-               .values_list("recipient_id", "occasion", "event_date"))
-    for event in celebrations:
-        event["sent"] = (event["person"].pk, event["occasion"], event["date"]) in sent
+    celebrations = _wishable_celebrations(
+        employee if employee.status == "Active" else None,
+        list(_celebration_rows(birthdays, _anniversary_employees(employee, today), today)),
+    )
     my_birthday_today = any(b["is_today"] and b["employee"].pk == employee.pk for b in birthdays)
 
     # The dashboard's Field Duty button says Start or End depending on

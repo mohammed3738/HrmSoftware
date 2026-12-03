@@ -237,12 +237,7 @@
       {% for event in celebrations %}
         <div class="personal-line with-icon">{% include "employee/_dashboard_avatar.html" with person=event.person only %}
           <div><b>{{ event.person.first_name }} {{ event.person.last_name }}</b><small>{{ event.label }} &middot; {{ event.date|date:"j M" }}</small></div>
-          {% if event.sent %}<small>Wish sent</small>{% elif event.person.pk != employee.pk and employee.status == "Active" %}
-            <form method="post" action="{% url 'send-celebration-wish' event.person.pk event.occasion %}">{% csrf_token %}
-              <input type="hidden" name="event_date" value="{{ event.date|date:'Y-m-d' }}">
-              <button class="personal-pill" aria-label="Send {{ event.occasion }} wish to {{ event.person.first_name }} {{ event.person.last_name }}">Wish</button>
-            </form>
-          {% endif %}
+          {% include "employee/_wish_button.html" with event=event back="employee-dashboard" %}
         </div>
       {% empty %}<p>No birthdays in the next seven days or work anniversaries this month.</p>{% endfor %}
       </div>

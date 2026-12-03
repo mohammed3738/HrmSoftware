@@ -95,6 +95,63 @@ class UpcomingBirthdaysTest(TestCase):
         url = reverse("send-celebration-wish", args=[other.pk, "anniversary"])
         self.assertEqual(self.client.post(url, payload).status_code, 404)
 
+    def test_hr_can_wish_from_the_admin_dashboard(self):
+        """HR lands on the admin dashboard, not the self-service one, and its
+        Birthdays card used to carry no Wish button at all -- so the one role
+        whose job this is was the only role that could not wish anybody."""
+        today = timezone.localdate()
+        hr_user = User.objects.create_user("bd_hr", password="pass12345")
+        hr_user.groups.add(Group.objects.get(name="HR"))
+        hr = self._emp("HRWISH", None, user=hr_user)
+        mate = self._emp("MATE", born_on(today))
+        mate.date_of_joining = born_on(today, 5)
+        mate.save(update_fields=["date_of_joining"])
+
+        client = Client()
+        client.force_login(hr_user, backend="django.contrib.auth.backends.ModelBackend")
+        dashboard = client.get(reverse("admin-dashboard"))
+        self.assertEqual(dashboard.status_code, 200)
+        self.assertEqual(
+            [row["person"].employee_code for row in dashboard.context["birthday_celebrations"]], ["MATE"])
+        self.assertTrue(all(row["can_wish"] for row in dashboard.context["birthday_celebrations"]))
+        self.assertContains(dashboard, "Send birthday wish to")
+
+        payload = {"event_date": today.isoformat(), "next": "admin-dashboard"}
+        for occasion in ("birthday", "anniversary"):
+            resp = client.post(reverse("send-celebration-wish", args=[mate.pk, occasion]), payload)
+            # Back to the dashboard they clicked from, not the employee one.
+            self.assertEqual(resp["Location"], reverse("admin-dashboard") + "#celebrations")
+        self.assertEqual(
+            sorted(mate.wishes_received.values_list("occasion", flat=True)), ["anniversary", "birthday"])
+        self.assertEqual(mate.wishes_received.first().sender_id, hr.pk)
+        self.assertContains(client.get(reverse("admin-dashboard")), "Wish sent", count=2)
+
+    def test_a_login_with_no_employee_record_is_told_why_it_cannot_wish(self):
+        today = timezone.localdate()
+        mate = self._emp("MATE", born_on(today))
+        admin = User.objects.create_superuser("bd_bare", "bare@test.com", "pass12345")
+        client = Client()
+        client.force_login(admin, backend="django.contrib.auth.backends.ModelBackend")
+        # No Employee row behind the login, so no sender and no button either.
+        dashboard = client.get(reverse("admin-dashboard"))
+        self.assertFalse(any(row["can_wish"] for row in dashboard.context["birthday_celebrations"]))
+        self.assertNotContains(dashboard, "Send birthday wish to")
+        resp = client.post(reverse("send-celebration-wish", args=[mate.pk, "birthday"]),
+                           {"event_date": today.isoformat(), "next": "admin-dashboard"})
+        self.assertEqual(resp["Location"], reverse("admin-dashboard"))
+        self.assertEqual(mate.wishes_received.count(), 0)
+
+    def test_a_wish_cannot_be_turned_into_a_redirect_off_the_dashboards(self):
+        today = timezone.localdate()
+        sender = self._emp("SENDER", None, user=User.objects.create_user("bd_redir"))
+        mate = self._emp("MATE", born_on(today))
+        self.client.force_login(sender.user, backend="django.contrib.auth.backends.ModelBackend")
+        resp = self.client.post(
+            reverse("send-celebration-wish", args=[mate.pk, "birthday"]),
+            {"event_date": today.isoformat(), "next": "https://example.com/"},
+        )
+        self.assertEqual(resp["Location"], reverse("employee-dashboard") + "#celebrations")
+
     def test_admin_dashboard_shows_birthdays(self):
         today = date.today()
         self._emp("ADMINSEE", born_on(today))

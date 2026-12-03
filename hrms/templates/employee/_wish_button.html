@@ -1,0 +1,17 @@
+{% comment %}
+The Wish button for one celebration row, shared by the employee dashboard's
+Celebrations card and the admin dashboard's Birthdays / Work Anniversaries
+cards so every role gets the same control.
+
+Expects `event` (a row from views._wishable_celebrations, which decides
+can_wish and sent) and `back` (the route name to return to).
+{% endcomment %}
+{% if event.sent %}
+  <small class="text-muted">Wish sent</small>
+{% elif event.can_wish %}
+  <form method="post" action="{% url 'send-celebration-wish' event.person.pk event.occasion %}">{% csrf_token %}
+    <input type="hidden" name="event_date" value="{{ event.date|date:'Y-m-d' }}">
+    <input type="hidden" name="next" value="{{ back }}">
+    <button class="personal-pill" aria-label="Send {{ event.occasion }} wish to {{ event.person.first_name }} {{ event.person.last_name }}">Wish</button>
+  </form>
+{% endif %}

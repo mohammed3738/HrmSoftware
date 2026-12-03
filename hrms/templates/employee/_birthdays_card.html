@@ -1,14 +1,19 @@
-{# Today's and upcoming birthdays. Expects `birthdays` from views._upcoming_birthdays. #}
-<div class="card h-100">
+{% comment %}
+Today's and upcoming birthdays, each with a Wish button for the signed-in
+user. Expects `birthday_celebrations` from views._wishable_celebrations --
+not the raw `birthdays` list, because the button needs the event's own date
+and whether this viewer has already wished it.
+{% endcomment %}
+<div class="card h-100" id="celebrations">
   <div class="card-header pb-1">
     <h6 class="mb-0"><i class="ri-cake-2-line me-1 text-danger"></i> Birthdays</h6>
     <small class="text-muted">Today and the next 7 days</small>
   </div>
   <div class="card-body">
-    {% if birthdays %}
-    <ul class="list-unstyled mb-0">
-      {% for b in birthdays %}
-      {% with emp=b.employee %}
+    {% if birthday_celebrations %}
+    <ul class="list-unstyled mb-0" data-atlas-more="6" data-atlas-more-title="Birthdays">
+      {% for b in birthday_celebrations %}
+      {% with emp=b.person %}
       <li class="d-flex align-items-center gap-3 mb-3 {% if b.is_today %}p-2 rounded bg-label-danger{% endif %}">
         {% include "employee/_dashboard_avatar.html" with person=emp only %}
         <div class="flex-grow-1">
@@ -24,6 +29,7 @@
             <span class="badge bg-label-secondary">{{ b.date|date:"d M" }}</span>
           {% endif %}
         </div>
+        {% include "employee/_wish_button.html" with event=b back="admin-dashboard" %}
       </li>
       {% endwith %}
       {% endfor %}

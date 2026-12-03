@@ -9,6 +9,7 @@ from datetime import date, time
 from django.contrib.auth.models import User
 from django.test import TestCase, Client
 from django.urls import reverse
+from django.utils import timezone
 
 from website.models import (
     Company, Employee, Attendance, AttendanceCorrectionRequest,
@@ -69,6 +70,7 @@ class BulkApproveTest(TestCase):
         compoffs = [
             CompOffRequest.objects.create(
                 employee=e, from_date=date(2026, 8, 5), to_date=date(2026, 8, 5), reason="test",
+                verification_status="verified", verified_at=timezone.now(), verified_by=self.user,
             )
             for e in (self.emp1, self.emp2)
         ]

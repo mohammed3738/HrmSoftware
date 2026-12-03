@@ -22,6 +22,7 @@
       {% if can_filter_company %}<small>{{ dashboard_company.name|default:"All Companies" }}</small>{% endif %}
     </div>
     <div class="atlas-actions">
+        {% if request.user|has_approval_inbox %}<a href="{% url 'my-approvals' %}" class="btn btn-outline-primary btn-sm"><i class="ri-checkbox-circle-line"></i> My Approvals</a>{% endif %}
         {% if show_people_panels %}
         <a href="{% url 'employee_list' %}" class="btn btn-outline-primary btn-sm"><i class="ri-contacts-line"></i> Employee directory</a>
         <a href="#pending-onboarding" class="btn btn-outline-secondary btn-sm"><i class="ri-user-add-line"></i> Pending Onboarding</a>
@@ -60,37 +61,38 @@
         </a>
         {% endif %}
         {% if request.user|has_employee_profile %}
-        <a href="{% url 'field-duty' %}" class="btn btn-outline-primary btn-sm">
+        <a href="{% url 'field-duty' %}" class="btn btn-primary btn-sm field-duty-action">
           <i class="ri-walk-line me-1"></i> My Field Duty
         </a>
         {% endif %}
     </div>
   </div>
 
+  {% compoff_verification_card request.user %}
   <nav class="dashboard-jumps" aria-label="Dashboard sections">
-    {% if show_people_panels %}<a href="#pending-onboarding">Onboarding</a>{% endif %}
-    {% if show_attendance_panels %}<a href="#attendance-overview">Attendance</a><a href="#absent-today">Absences</a>{% endif %}
-    {% if show_payroll_panel %}<a href="#dashboard-payroll">Payroll</a>{% endif %}
-    {% if show_any_approvals %}<a href="#dashboard-approvals">Approvals</a>{% endif %}
-    <a href="#department-distribution">Departments</a>
+    {% if show_people_panels %}<a href="{% url 'employee_list' %}?onboarding=pending{% if dashboard_company %}&amp;company={{ dashboard_company.pk }}{% endif %}">Onboarding</a>{% endif %}
+    {% if show_attendance_panels %}<a href="{% url 'attendance' %}?date={{ today|date:'Y-m-d' }}{% if dashboard_company %}&amp;company_id={{ dashboard_company.pk }}{% endif %}">Attendance</a><a href="{% url 'attendance' %}?date={{ today|date:'Y-m-d' }}&amp;status=Absent{% if dashboard_company %}&amp;company_id={{ dashboard_company.pk }}{% endif %}">Absences</a>{% endif %}
+    {% if show_payroll_panel %}<a href="{% url 'payroll-run-list' %}{% if dashboard_company %}?company={{ dashboard_company.pk }}{% endif %}">Payroll</a>{% endif %}
+    {% if show_any_approvals %}<a href="{% url 'my-approvals' %}">Approvals</a>{% endif %}
+    {% if show_department_panel %}<a href="{% url 'department-list' %}">Departments</a>{% endif %}
   </nav>
   <dl class="atlas-workforce-metrics">
-    <div class="atlas-workforce-stat stat-people">
+    <a href="{% url 'employee_list' %}?status=Active{% if dashboard_company %}&amp;company={{ dashboard_company.pk }}{% endif %}" class="atlas-workforce-stat stat-people" aria-label="View {{ total_active }} active employees">
       <dt><i aria-hidden="true" class="ri-team-line"></i>Active Employees</dt>
       <dd>{{ total_active }}</dd>
-    </div>
-    <div class="atlas-workforce-stat stat-joiners">
+    </a>
+    <a href="{% url 'employee_list' %}?status=Active&amp;joined=month{% if dashboard_company %}&amp;company={{ dashboard_company.pk }}{% endif %}" class="atlas-workforce-stat stat-joiners" aria-label="View {{ new_joiners_month }} employees who joined this month">
       <dt><i aria-hidden="true" class="ri-user-add-line"></i>New This Month</dt>
       <dd>{{ new_joiners_month }}</dd>
-    </div>
-    <div class="atlas-workforce-stat stat-approvals">
+    </a>
+    <a href="{% url 'my-approvals' %}" class="atlas-workforce-stat stat-approvals" aria-label="View {{ total_pending }} pending approvals">
       <dt><i aria-hidden="true" class="ri-time-line"></i>Pending Approvals</dt>
       <dd>{{ total_pending }}</dd>
-    </div>
-    <div class="atlas-workforce-stat stat-departures">
+    </a>
+    <a href="{% url 'employee_list' %}?status=Left{% if dashboard_company %}&amp;company={{ dashboard_company.pk }}{% endif %}" class="atlas-workforce-stat stat-departures" aria-label="View {{ total_left }} employees who left">
       <dt><i aria-hidden="true" class="ri-user-unfollow-line"></i>Employees Left</dt>
       <dd>{{ total_left }}</dd>
-    </div>
+    </a>
   </dl>
   {% include 'announcements/_popup.html' %}
 

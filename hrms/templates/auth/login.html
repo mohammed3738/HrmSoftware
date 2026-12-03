@@ -6,7 +6,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Login | HRMS</title>
 
-  <link rel="icon" type="image/svg+xml" href="{% static 'assets/img/branding/hrms-icon.svg' %}" />
+    <link rel="icon" type="image/svg+xml" href="{% static 'assets/img/branding/hrms-icon-atlas.svg' %}" />
   <link rel="alternate icon" type="image/png" href="{% static 'assets/img/branding/favicon.png' %}" />
 
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -37,9 +37,9 @@
       padding: 3.5rem 4rem;
       color: #fff;
       background:
-        radial-gradient(circle at 85% 10%, rgba(255,255,255,.16) 0, rgba(255,255,255,0) 40%),
+        radial-gradient(circle at 85% 10%, rgba(33,172,255,.28) 0, rgba(33,172,255,0) 38%),
         radial-gradient(circle at 10% 95%, rgba(255,255,255,.10) 0, rgba(255,255,255,0) 45%),
-        linear-gradient(135deg, #6f74ff 0%, #5257e8 55%, #3d41c4 100%);
+        linear-gradient(145deg, #002e99 0%, #063aaf 52%, #21acff 150%);
     }
     .hrms-auth-illustration::before {          /* soft dot grid */
       content: "";
@@ -68,7 +68,8 @@
       position: absolute;
       background: #fff; color: #3b3f5c;
       border-radius: 1rem;
-      box-shadow: 0 18px 40px -12px rgba(20,22,80,.45);
+      box-shadow: 0 18px 40px -12px rgba(0,26,92,.55);
+      border: 1px solid rgba(255,255,255,.55);
       padding: 1.1rem 1.25rem;
       animation: hrms-float 6s ease-in-out infinite;
     }
@@ -127,6 +128,10 @@
       min-height: 100vh;
     }
     .auth-form-panel { width: 100%; max-width: 26rem; }
+    .hrms-auth-form-side { background: #f7faff; }
+    .hrms-auth-form-side .form-control:focus { border-color: #21acff; box-shadow: 0 0 0 .2rem rgba(33,172,255,.16); }
+    .hrms-auth-form-side .btn-primary { background: #002e99; border-color: #002e99; box-shadow: 0 .45rem 1rem rgba(0,46,153,.2); }
+    .hrms-auth-form-side .btn-primary:hover { background: #063aaf; border-color: #063aaf; }
     .password-toggle { cursor: pointer; }
   </style>
       <style>
@@ -204,14 +209,14 @@
       <div class="auth-form-panel mx-auto">
 
         <div class="app-brand mb-4 d-flex align-items-center gap-2">
-          <img src="{% static 'assets/img/branding/hrms-logo.svg' %}"
+          <img src="{% static 'assets/img/branding/hrms-logo-atlas.svg' %}"
                alt="HRMS — a product of Zaco Information Technology"
                class="app-logo app-logo-colour"
-               style="height:100px; width:auto;">
-          <img src="{% static 'assets/img/branding/hrms-logo-white.svg' %}"
+               style="height:72px; width:auto;">
+          <img src="{% static 'assets/img/branding/hrms-logo-atlas-white.svg' %}"
                alt="HRMS — a product of Zaco Information Technology"
                class="app-logo app-logo-white"
-               style="height:100px; width:auto;">
+               style="height:72px; width:auto;">
         </div>
 
         <h1 class="h4 mb-1">Welcome back</h1>

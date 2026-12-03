@@ -53,6 +53,7 @@
   var captureBtn = document.getElementById("field-duty-capture-btn");
   var retakeBtn = document.getElementById("field-duty-retake-btn");
   var submitBtn = document.getElementById("field-duty-submit-btn");
+  var switchCameraBtn = document.getElementById("field-duty-switch-camera-btn");
   var errorBox = document.getElementById("field-duty-capture-error");
   var hint = document.getElementById("field-duty-capture-hint");
   var titleEl = document.getElementById("fieldDutyCaptureTitle");
@@ -75,7 +76,8 @@
     stream: null,
     location: null,
     blob: null,
-    busy: false
+    busy: false,
+    cameraFacingMode: "user"
   };
 
   // -- small helpers -------------------------------------------------------
@@ -303,10 +305,21 @@
       navigator.mediaDevices
         // facingMode "user" asks for the front camera; it is a preference,
         // not a guarantee, and a laptop with one camera simply uses that.
-        .getUserMedia({ video: { facingMode: "user" }, audio: false })
+        .getUserMedia({ video: { facingMode: state.cameraFacingMode }, audio: false })
         .then(onStream)
         .catch(onCameraError);
     });
+  }
+
+  function switchCamera() {
+    state.cameraFacingMode = state.cameraFacingMode === "user" ? "environment" : "user";
+    clearError();
+    if (hint) {
+      hint.textContent = state.cameraFacingMode === "user"
+        ? "Front camera selected. Hold the phone at arm's length, then tap Capture."
+        : "Back camera selected. Switch back if you need a selfie, then tap Capture.";
+    }
+    requestCamera();
   }
 
   function onStream(stream) {
@@ -548,6 +561,9 @@
   }
 
   captureBtn.addEventListener("click", capture);
+  if (switchCameraBtn) {
+    switchCameraBtn.addEventListener("click", switchCamera);
+  }
   retakeBtn.addEventListener("click", retake);
   submitBtn.addEventListener("click", submit);
 

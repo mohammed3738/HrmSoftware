@@ -65,7 +65,7 @@
         {% if search or status %}<p>{{ status }} {{ search }} &middot; <a href="{% url 'leave_apply' %}">Clear filters</a></p>{% endif %}
         {% for leave in leaves %}
         <details class="leave-history-row"><summary><span><b>{% if show_applicants %}{{ leave.employee.first_name }} {{ leave.employee.last_name }} &middot; {{ leave.employee.employee_code }}{% else %}{{ leave.get_leave_type_display|default:"Leave request" }}{% endif %}</b>
-          <small>{{ leave.start_date|date:"j M Y" }}{% if leave.end_date != leave.start_date %} – {{ leave.end_date|date:"j M Y" }}{% endif %} &middot; {{ leave.total_days }} day{{ leave.total_days|pluralize }}</small></span>
+          <small>{{ leave.start_date|date:"j M Y" }}{% if leave.end_date != leave.start_date %} - {{ leave.end_date|date:"j M Y" }}{% endif %} &middot; {{ leave.total_days }} day{{ leave.total_days|pluralize }}{% if leave.is_half_day %} &middot; {{ leave.get_half_day_period_display }}{% endif %}</small></span>
           <span class="badge bg-label-{% if leave.status == 'Approved' %}success{% elif leave.status == 'Rejected' %}danger{% else %}warning{% endif %}">{{ leave.status }}</span></summary>
           {% include 'partials/request_people.html' with person=leave.employee %}<p>Applied {{ leave.applied_on|date:"j M Y" }}{% if leave.leave_type %} &middot; {{ leave.get_leave_type_display }}{% endif %}</p><p>{% include 'partials/request_note.html' with text=leave.reason %}</p><button type="button" class="btn btn-outline-primary btn-sm"
                                     onclick="openLeaveView(this)"
@@ -74,7 +74,9 @@
                                     data-start="{{ leave.start_date|date:'d M Y (D)' }}"
                                     data-end="{{ leave.end_date|date:'d M Y (D)' }}"
                                     data-days="{{ leave.total_days }}"
+                                    data-half-day="{% if leave.is_half_day %}{{ leave.get_half_day_period_display }}{% endif %}"
                                     data-calendar-days="{{ leave.calendar_days }}"
+                                    data-handover="{% if leave.work_handover_to %}{{ leave.work_handover_to.first_name }} {{ leave.work_handover_to.last_name }}{% else %}Not assigned{% endif %}"
                                     data-status="{{ leave.status }}"
                                     data-applied="{{ leave.applied_on|date:'d M Y, H:i' }}"
                                     data-reason="{{ leave.reason }}">
@@ -107,11 +109,23 @@
   }
   const form = document.getElementById("leave-application");
   if (!form) return;
-  const { start_date: start, end_date: end } = form.elements;
+  const { start_date: start, end_date: end, is_half_day: halfDay, half_day_period: halfDayPeriod } = form.elements;
   const output = document.getElementById("leave-duration");
   function update() {
     const days = (end.valueAsNumber - start.valueAsNumber) / 86400000 + 1;
-    output.value = Number.isNaN(days) ? "Select dates" : days < 1 ? "Check date range" : days + (days === 1 ? " calendar day" : " calendar days");
+    const halfDayBox = halfDayPeriod ? halfDayPeriod.closest(".col-12") : null;
+    if (halfDay && halfDay.checked) {
+      end.min = start.value;
+      end.max = start.value;
+      output.value = days === 1 ? "0.5 working day" : "Half-day leave must use one date";
+      if (halfDayPeriod) halfDayPeriod.disabled = days !== 1;
+      if (halfDayBox) halfDayBox.hidden = false;
+    } else {
+      end.removeAttribute("max");
+      output.value = Number.isNaN(days) ? "Select dates" : days < 1 ? "Check date range" : days + (days === 1 ? " calendar day" : " calendar days");
+      if (halfDayPeriod) halfDayPeriod.disabled = false;
+      if (halfDayBox) halfDayBox.hidden = true;
+    }
   }
   form.addEventListener("input", update);
   update();
@@ -132,6 +146,8 @@
                     <dt class="col-5 text-muted fw-normal">From</dt><dd class="col-7" id="lvStart"></dd>
                     <dt class="col-5 text-muted fw-normal">To</dt><dd class="col-7" id="lvEnd"></dd>
                     <dt class="col-5 text-muted fw-normal">Working days</dt><dd class="col-7" id="lvDays"></dd>
+                    <dt class="col-5 text-muted fw-normal">Half-day period</dt><dd class="col-7" id="lvHalfDay"></dd>
+                    <dt class="col-5 text-muted fw-normal">Work handover</dt><dd class="col-7" id="lvHandover"></dd>
                     <dt class="col-5 text-muted fw-normal">Status</dt><dd class="col-7" id="lvStatus"></dd>
                     <dt class="col-5 text-muted fw-normal">Applied on</dt><dd class="col-7" id="lvApplied"></dd>
                     <dt class="col-12 text-muted fw-normal mt-2">Reason</dt>
@@ -153,8 +169,10 @@ function openLeaveView(btn) {
     set("lvType", d.type);
     set("lvStart", d.start);
     set("lvEnd", d.end);
-    var off = parseInt(d.calendarDays, 10) - parseInt(d.days, 10);
+    var off = parseInt(d.calendarDays, 10) - parseFloat(d.days, 10);
     set("lvDays", d.days + (off > 0 ? "  (" + off + " weekly off / holiday day(s) not counted)" : ""));
+    set("lvHalfDay", d.halfDay);
+    set("lvHandover", d.handover);
     set("lvApplied", d.applied);
     set("lvReason", d.reason);
     var cls = d.status === "Approved" ? "bg-success" : d.status === "Rejected" ? "bg-danger" : "bg-warning text-dark";

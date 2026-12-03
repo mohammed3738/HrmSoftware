@@ -70,6 +70,11 @@ class Department(models.Model):
         related_name="departments_as_manager",
         help_text="Approves above the reporting person. May be the same person.",
     )
+    compoff_verifier = models.ForeignKey(
+        "Employee", null=True, blank=True, on_delete=models.SET_NULL,
+        related_name="departments_to_verify",
+        help_text="Verifies comp-off work before an approver can decide the request.",
+    )
     is_active = models.BooleanField(default=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -589,7 +594,21 @@ class LeaveApplication(models.Model):
     leave_type = models.CharField(max_length=10, choices=LEAVE_TYPES, blank=True, default="")
     start_date = models.DateField()
     end_date = models.DateField()
+    is_half_day = models.BooleanField(default=False)
+    HALF_DAY_PERIODS = [("first", "First half"), ("second", "Second half")]
+    half_day_period = models.CharField(max_length=10, choices=HALF_DAY_PERIODS, blank=True, default="")
     reason = models.TextField()
+    work_handover_to = models.ForeignKey(
+        "Employee", on_delete=models.SET_NULL, null=True, blank=True,
+        related_name="leave_handovers_received",
+    )
+    HANDOVER_STATUSES = [("pending", "Pending"), ("accepted", "Accepted"), ("declined", "Declined")]
+    handover_status = models.CharField(max_length=10, choices=HANDOVER_STATUSES, default="pending")
+    handover_accepted_at = models.DateTimeField(null=True, blank=True)
+    handover_accepted_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+        related_name="accepted_leave_handovers",
+    )
     status = models.CharField(max_length=10, default="Pending")   # Pending / Approved / Rejected
     rejection_reason = models.TextField(blank=True, default="")
     applied_on = models.DateTimeField(auto_now_add=True)
@@ -627,7 +646,10 @@ class LeaveApplication(models.Model):
     def total_days(self):
         """Working days only: weekly offs and holidays inside the range are
         not leave (a Friday-to-Monday leave over a weekend is 2 days)."""
-        return len(self.working_dates())
+        days = self.working_dates()
+        if self.is_half_day:
+            return Decimal("0.50") if len(days) == 1 else Decimal("0.00")
+        return Decimal(len(days))
 
     def __str__(self):
         return f"{self.employee} - {self.leave_type} ({self.start_date} to {self.end_date})"
@@ -687,6 +709,15 @@ class CompOff(models.Model):
 
 
 class CompOffRequest(models.Model):
+    verification_status = models.CharField(max_length=20, default="pending", choices=[
+        ("pending", "Awaiting verification"), ("verified", "Verified"), ("returned", "Needs clarification"),
+        ("legacy", "Decided before verification was introduced"),
+    ])
+    verified_by = models.ForeignKey(User, null=True, blank=True, on_delete=models.SET_NULL, related_name="compoff_verifications")
+    verified_at = models.DateTimeField(null=True, blank=True)
+    verification_note = models.TextField(blank=True, default="")
+    clarification_note = models.TextField(blank=True, default="")
+    clarification_submitted_at = models.DateTimeField(null=True, blank=True)
     start_time = models.TimeField(null=True, blank=True)
     end_time = models.TimeField(null=True, blank=True)
     decision_note = models.TextField(blank=True, default="")
@@ -712,6 +743,21 @@ class CompOffRequest(models.Model):
     )
 
     def save(self, *args, **kwargs):
+        work_fields = ("employee_id", "from_date", "to_date", "start_time", "end_time", "reason")
+        if self.pk and self.status == "Pending":
+            previous = type(self).objects.filter(pk=self.pk).values(*work_fields, "verification_status").first()
+            fields = kwargs.get("update_fields")
+            changed = previous and any(
+                previous[field] != getattr(self, field)
+                for field in work_fields if fields is None or field in fields or field.removesuffix("_id") in fields
+            )
+            if changed and previous["verification_status"] == "verified":
+                self.verification_status = "pending"
+                self.verified_by = None
+                self.verified_at = None
+                self.verification_note = ""
+                if fields is not None:
+                    kwargs["update_fields"] = set(fields) | {"verification_status", "verified_by", "verified_at", "verification_note"}
         if self.from_date and self.to_date:
             if self.is_half_day:
                 self.count = Decimal("0.50")
@@ -722,6 +768,19 @@ class CompOffRequest(models.Model):
 
     def __str__(self):
         return f"CompOff Request - {self.employee.first_name} on {self.from_date}"
+
+
+class CompOffRequestAttachment(models.Model):
+    KIND_CHOICES = [("request", "Request attachment"), ("clarification", "Clarification attachment")]
+    request = models.ForeignKey(CompOffRequest, on_delete=models.CASCADE, related_name="attachments")
+    file = models.FileField(upload_to="compoff_requests/")
+    original_name = models.CharField(max_length=255, blank=True, default="")
+    kind = models.CharField(max_length=20, choices=KIND_CHOICES, default="request")
+    uploaded_by = models.ForeignKey(User, null=True, blank=True, on_delete=models.SET_NULL)
+    uploaded_at = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self):
+        return self.original_name or self.file.name.rsplit("/", 1)[-1]
 
 
 class LeaveBalance(models.Model):
@@ -2741,6 +2800,7 @@ class Feature(models.Model):
     has_create = models.BooleanField(default=False)
     has_edit = models.BooleanField(default=True)
     has_approve = models.BooleanField(default=False)
+    has_download = models.BooleanField(default=False)
 
     sort_order = models.PositiveIntegerField(default=0)
     is_active = models.BooleanField(default=True)
@@ -2764,6 +2824,7 @@ class RoleFeaturePermission(models.Model):
     can_create = models.BooleanField(default=False)
     can_edit = models.BooleanField(default=False)
     can_approve = models.BooleanField(default=False)
+    can_download = models.BooleanField(default=False)
 
     updated_at = models.DateTimeField(auto_now=True)
     updated_by = models.ForeignKey(User, null=True, blank=True, on_delete=models.SET_NULL)

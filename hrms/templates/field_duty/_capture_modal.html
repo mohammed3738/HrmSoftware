@@ -80,6 +80,10 @@
           <img id="field-duty-preview" alt="The selfie you just took"
                class="w-100 h-100 object-fit-cover d-none">
         </div>
+        <button type="button" class="btn btn-sm btn-outline-secondary w-100 mb-2"
+                id="field-duty-switch-camera-btn" aria-label="Switch camera">
+          <i class="ri-camera-switch-line me-1"></i> Switch camera
+        </button>
         <canvas id="field-duty-canvas" class="d-none"></canvas>
 
         <p class="text-muted small mb-0" id="field-duty-capture-hint">
@@ -105,3 +109,18 @@
     </div>
   </div>
 </div>
+<style>
+  #fieldDutyCaptureModal .modal-dialog { width: min(32rem, calc(100% - 1rem)); max-width: none; margin: .5rem auto; }
+  #fieldDutyCaptureModal .modal-content { max-height: calc(100dvh - 1rem); overflow: hidden; }
+  #fieldDutyCaptureModal .modal-body { overflow: hidden; padding: .8rem 1rem; }
+  #fieldDutyCaptureModal #field-duty-stage { max-height: min(42vh, 20rem); }
+  #fieldDutyCaptureModal .modal-footer { padding: .65rem 1rem; gap: .5rem; flex-wrap: nowrap; }
+  @media (max-width: 575px) {
+    #fieldDutyCaptureModal .modal-header { padding: .65rem .85rem; }
+    #fieldDutyCaptureModal .modal-title { font-size: 1rem; }
+    #fieldDutyCaptureModal .modal-body { padding: .6rem .85rem; }
+    #fieldDutyCaptureModal #field-duty-stage { max-height: 34vh; }
+    #fieldDutyCaptureModal .modal-footer { padding: .55rem .85rem; }
+    #fieldDutyCaptureModal .modal-footer .btn { min-width: 0; padding-inline: .65rem; }
+  }
+</style>

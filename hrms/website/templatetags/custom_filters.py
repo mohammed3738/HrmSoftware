@@ -2,6 +2,22 @@ from django import template
 
 register = template.Library()
 
+
+@register.filter
+def has_approval_inbox(user):
+    from website.utils.permissions import is_reporting_approver
+    from website.views_requests import blanket_access
+    return user.is_authenticated and (is_reporting_approver(user) or any(blanket_access(user, kind) for kind in ("leave", "correction", "comp-off", "profile")))
+
+
+@register.inclusion_tag("employee/_verification_card.html")
+def compoff_verification_card(user):
+    from website.services.compoff_verification import assigned_departments, verification_requests
+    if not user.is_authenticated:
+        return {}
+    assigned = assigned_departments(user).exists()
+    return {"is_verifier": assigned, "verification_pending_count": verification_requests(user).filter(status="Pending").exclude(verification_status="verified").count() if assigned else 0}
+
 @register.filter
 def get_item(dictionary, key):
     if dictionary and key in dictionary:

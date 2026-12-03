@@ -4,7 +4,7 @@ from django.shortcuts import render, redirect, get_object_or_404
 from django.urls import reverse
 from .forms import *
 from .utils.dates import day_in_month
-from django.http import HttpResponse, Http404
+from django.http import HttpResponse, Http404, FileResponse
 from django.conf import settings
 # from .tasks import *
 # Create your views here.
@@ -1588,6 +1588,9 @@ def attendance_list(request):
 
     scope = _attendance_list_scope(request)
     attendance_records = scope['apply'](attendance_records)
+    status_filter = request.GET.get('status', '').strip()
+    if status_filter in {'Present', 'Late Present', 'Half Day', 'Present (Half-Day)', 'Absent', 'Weekend', 'Holiday'}:
+        attendance_records = attendance_records.filter(status=status_filter)
 
     # A long range across every employee can be tens of thousands of rows --
     # more than a browser table copes with -- so past this the page asks
@@ -1638,10 +1641,11 @@ def _attendance_list_scope(request):
     """Company / department filters shared by the all-employees Attendance
     page and its Excel download. A user without company-wide access is
     always held to their own company, whatever the URL says."""
-    from website.models import Company
+    from website.models import Company, Branch
     own_company = get_company_filter(request.user)
     company_id = request.GET.get('company_id', '').strip()
     department = request.GET.get('department', '').strip()
+    branch_id = request.GET.get('branch_id', '').strip()
 
     company = own_company
     if own_company is None and company_id.isdigit():
@@ -1660,6 +1664,8 @@ def _attendance_list_scope(request):
             qs = qs.filter(**{prefix + 'company': company})
         if department:
             qs = qs.filter(**{prefix + 'department': department})
+        if branch_id:
+            qs = qs.filter(**{prefix + 'branch_id': branch_id})
         return qs
 
     return {
@@ -1670,8 +1676,15 @@ def _attendance_list_scope(request):
             'all_companies': Company.objects.order_by('name') if own_company is None else None,
             'selected_company_id': str(company.pk) if company else '',
             'departments': departments,
+            'all_branches': Branch.objects.filter(is_active=True).order_by('branch_name'),
             'selected_department': department,
+            'selected_branch_id': branch_id,
+            'can_download_attendance': (
+                request.user.is_superuser or request.user.is_staff
+                or has_feature_permission(request.user, 'attendance_register', 'download')
+            ),
         },
+        'employees': employees,
     }
 
 
@@ -1761,108 +1774,158 @@ def team_attendance(request):
 
 
 @login_required
-@feature_required("attendance_review", action="view")
+@feature_required("attendance_register", action="download")
 def attendance_list_export(request):
-    """eSSL-style Excel of every employee's attendance between from_date and
-    to_date (filtered by company / department like the page): a day-by-day
-    'Detailed' sheet and a per-employee 'Summary' sheet. Month / Year /
-    Custom on the page's Download dialog all arrive here as a from/to pair."""
-    from openpyxl.cell import WriteOnlyCell
-    from openpyxl.styles import Font, PatternFill
+    """Export one row per employee and one compact cell per day.
 
-    date_from, date_to = _parse_date_range(request.GET.get('from_date'), request.GET.get('to_date'))
-    if not (date_from or date_to):
-        date_from = date_to = now().date()
-    date_from = date_from or date_to
-    date_to = date_to or now().date()
-    if (date_to - date_from).days > 366:
-        return HttpResponse("Please choose a range of one year or less.", status=400)
+    ``period`` is the payroll period end date. This deliberately resolves
+    through the same merged payroll-period helper as the Attendance page, so
+    a 27th-to-26th payroll cycle never becomes a calendar-month export.
+    """
+    from openpyxl.styles import Alignment, Font, PatternFill
 
     scope = _attendance_list_scope(request)
-    records = scope['apply'](
-        Attendance.objects.filter(date__gte=date_from, date__lte=date_to)
-    ).select_related('employee', 'employee__company').order_by(
-        'employee__employee_code', 'employee__first_name', 'date')
+    period_end = request.GET.get("period", "").strip()
+    periods = get_merged_payroll_periods_for_active_companies()
+    selected = next((p for p in periods if p["to_date"].isoformat() == period_end), None)
+    if selected:
+        date_from, date_to = selected["from_date"], selected["to_date"]
+    else:
+        date_from, date_to = _parse_date_range(request.GET.get("from_date"), request.GET.get("to_date"))
+        if not (date_from or date_to):
+            return HttpResponse("Choose a payroll month before downloading.", status=400)
+        date_from = date_from or date_to
+        date_to = date_to or date_from
+        if (date_to - date_from).days > 366:
+            return HttpResponse("Please choose a range of one year or less.", status=400)
 
-    head_font, head_fill = Font(bold=True, color="FFFFFF"), PatternFill("solid", fgColor="1F4E79")
+    employees = scope["employees"].filter(status="Active").select_related("branch", "company")
+    employee_ids = list(employees.values_list("id", flat=True))
+    attendance_lookup = {
+        (a.employee_id, a.date): a
+        for a in Attendance.objects.filter(
+            employee_id__in=employee_ids, date__range=(date_from, date_to)
+        )
+    }
+    days = []
+    day = date_from
+    while day <= date_to:
+        days.append(day)
+        day += timedelta(days=1)
 
-    def header(ws, titles):
-        row = []
-        for t in titles:
-            c = WriteOnlyCell(ws, value=t)
-            c.font, c.fill = head_font, head_fill
-            row.append(c)
-        ws.append(row)
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.title = "Attendance"
+    headers = ["Employee Name", "Branch", "Department"] + [d.strftime("%d %b") for d in days]
+    ws.append(headers)
+    header_font = Font(bold=True, color="FFFFFF")
+    header_fill = PatternFill("solid", fgColor="1F4E79")
+    for cell in ws[1]:
+        cell.font = header_font
+        cell.fill = header_fill
+        cell.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
 
-    wb = openpyxl.Workbook(write_only=True)
-    detail = wb.create_sheet("Detailed")
-    summary_ws = wb.create_sheet("Summary")
-    for ws, widths in ((detail, (12, 26, 18, 22, 12, 7, 9, 9, 11, 18)),
-                       (summary_ws, (12, 26, 18, 22, 10, 12, 10, 10, 10, 10, 10, 12))):
-        for col, w in zip("ABCDEFGHIJKL", widths):
-            ws.column_dimensions[col].width = w
+    for employee in employees.order_by("first_name", "last_name"):
+        line = [
+            " ".join(filter(None, [employee.first_name, employee.last_name])),
+            employee.branch.branch_name if employee.branch else "",
+            employee.department or "",
+        ]
+        for day in days:
+            attendance = attendance_lookup.get((employee.id, day))
+            in_time = attendance.in_time.strftime("%I:%M %p").lstrip("0") if attendance and attendance.in_time else "-"
+            out_time = attendance.out_time.strftime("%I:%M %p").lstrip("0") if attendance and attendance.out_time else "-"
+            working = "-"
+            if attendance and attendance.in_time and attendance.out_time:
+                minutes = attendance.get_worked_minutes()
+                hours, remainder = divmod(minutes, 60)
+                working = f"{hours} hrs" if not remainder else f"{hours} hrs {remainder} mins"
+            line.append(f"In: {in_time}\nOut: {out_time}\nWorking: {working}")
+        ws.append(line)
 
-    span = f"{date_from:%d %b %Y} to {date_to:%d %b %Y}"
-    detail.append([f"Attendance - {span}"])
-    detail.append([])
-    header(detail, ["Emp Code", "Name", "Department", "Company", "Date", "Day",
-                    "In Time", "Out Time", "Work Hours", "Status"])
+    ws.freeze_panes = "D2"
+    ws.auto_filter.ref = ws.dimensions
+    for index, column in enumerate(ws.iter_cols(1, ws.max_column), start=1):
+        letter = column[0].column_letter
+        ws.column_dimensions[letter].width = 28 if index == 1 else (20 if index <= 3 else 24)
+        if index >= 4:
+            for cell in column[1:]:
+                cell.alignment = Alignment(vertical="top", wrap_text=True)
+    ws.row_dimensions[1].height = 30
 
-    present_statuses = {"Present", "Late Present"}
-    half_statuses = {"Half Day", "Present (Half-Day)"}
-    totals = {}  # employee id -> running summary
-    for a in records.iterator(chunk_size=2000):
-        e = a.employee
-        name = " ".join(filter(None, [e.first_name, e.last_name]))
-        company_name = e.company.name if e.company else ""
-        minutes = a.get_worked_minutes() if a.in_time and a.out_time else None
-        detail.append([
-            e.employee_code, name, e.department or "", company_name,
-            a.date.strftime("%d-%m-%Y"), a.date.strftime("%a"),
-            a.in_time.strftime("%H:%M") if a.in_time else "",
-            a.out_time.strftime("%H:%M") if a.out_time else "",
+    # Keep the former worksheet names as hidden compatibility sheets for
+    # existing integrations and saved Excel macros. The first visible sheet
+    # above is the new employee-by-day format requested by the UI.
+    legacy_records = scope["apply"](
+        Attendance.objects.filter(date__range=(date_from, date_to))
+    ).select_related("employee", "employee__company").order_by(
+        "employee__employee_code", "employee__first_name", "date"
+    )
+    detailed = wb.create_sheet("Detailed")
+    detailed.sheet_state = "hidden"
+    detailed.append([f"Attendance - {date_from:%d %b %Y} to {date_to:%d %b %Y}"])
+    detailed.append([])
+    detailed_headers = ["Emp Code", "Name", "Department", "Company", "Date", "Day", "In Time", "Out Time", "Work Hours", "Status"]
+    detailed.append(detailed_headers)
+    for cell in detailed[3]:
+        cell.font = header_font
+        cell.fill = header_fill
+    totals = {}
+    for attendance in legacy_records:
+        employee = attendance.employee
+        name = " ".join(filter(None, [employee.first_name, employee.last_name]))
+        minutes = attendance.get_worked_minutes() if attendance.in_time and attendance.out_time else None
+        detailed.append([
+            employee.employee_code, name, employee.department or "",
+            employee.company.name if employee.company else "",
+            attendance.date.strftime("%d-%m-%Y"), attendance.date.strftime("%a"),
+            attendance.in_time.strftime("%H:%M") if attendance.in_time else "",
+            attendance.out_time.strftime("%H:%M") if attendance.out_time else "",
             f"{minutes // 60}:{minutes % 60:02d}" if minutes is not None else "",
-            a.status or "",
+            attendance.status or "",
         ])
-        t = totals.setdefault(e.pk, {
-            "row": [e.employee_code, name, e.department or "", company_name],
+        summary = totals.setdefault(employee.pk, {
+            "row": [employee.employee_code, name, employee.department or "", employee.company.name if employee.company else ""],
             "present": 0, "late": 0, "half": 0, "absent": 0, "weekoff": 0, "holiday": 0, "other": 0, "minutes": 0,
         })
-        status = a.status or ""
-        low = status.lower()
-        if status in present_statuses:
-            t["present"] += 1
-            if status == "Late Present":
-                t["late"] += 1
-        elif status in half_statuses:
-            t["half"] += 1
+        status = attendance.status or ""
+        if status in {"Present", "Late Present"}:
+            summary["present"] += 1
+            summary["late"] += status == "Late Present"
+        elif status in {"Half Day", "Present (Half-Day)"}:
+            summary["half"] += 1
         elif status == "Absent":
-            t["absent"] += 1
-        elif "weekend" in low or "week off" in low:
-            t["weekoff"] += 1
-        elif "holiday" in low:
-            t["holiday"] += 1
+            summary["absent"] += 1
+        elif "weekend" in status.lower() or "week off" in status.lower():
+            summary["weekoff"] += 1
+        elif "holiday" in status.lower():
+            summary["holiday"] += 1
         else:
-            t["other"] += 1
-        t["minutes"] += minutes or 0
+            summary["other"] += 1
+        summary["minutes"] += minutes or 0
 
-    summary_ws.append([f"Summary - {span}"])
+    summary_ws = wb.create_sheet("Summary")
+    summary_ws.sheet_state = "hidden"
+    summary_ws.append([f"Summary - {date_from:%d %b %Y} to {date_to:%d %b %Y}"])
     summary_ws.append([])
-    header(summary_ws, ["Emp Code", "Name", "Department", "Company", "Present", "of which Late",
-                        "Half Day", "Absent", "Week Off", "Holiday", "Other", "Total Hours"])
-    for t in totals.values():
-        summary_ws.append(t["row"] + [
-            t["present"], t["late"], t["half"], t["absent"], t["weekoff"], t["holiday"], t["other"],
-            f"{t['minutes'] // 60}:{t['minutes'] % 60:02d}",
+    summary_headers = ["Emp Code", "Name", "Department", "Company", "Present", "of which Late", "Half Day", "Absent", "Week Off", "Holiday", "Other", "Total Hours"]
+    summary_ws.append(summary_headers)
+    for cell in summary_ws[3]:
+        cell.font = header_font
+        cell.fill = header_fill
+    for summary in totals.values():
+        summary_ws.append(summary["row"] + [
+            summary["present"], summary["late"], summary["half"], summary["absent"],
+            summary["weekoff"], summary["holiday"], summary["other"],
+            f"{summary['minutes'] // 60}:{summary['minutes'] % 60:02d}",
         ])
 
-    f = io.BytesIO()
-    wb.save(f)
     label = f"{date_from:%Y-%m-%d}_to_{date_to:%Y-%m-%d}"
-    if scope['company']:
-        label = (scope['company'].short_name or scope['company'].name).replace(" ", "_") + "_" + label
-    response = HttpResponse(
-        f.getvalue(), content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+    if scope["company"]:
+        label = (scope["company"].short_name or scope["company"].name).replace(" ", "_") + "_" + label
+    output = io.BytesIO()
+    wb.save(output)
+    response = HttpResponse(output.getvalue(), content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
     response["Content-Disposition"] = f'attachment; filename="attendance_all_{label}.xlsx"'
     return response
 
@@ -2499,8 +2562,8 @@ def reject_correction_request(request, request_id):
         return JsonResponse({"error": "You aren't authorised to reject this employee's request."}, status=403)
 
     if request.method == "POST":
-        data = json.loads(request.body)
-        rejection_reason = data.get("reason", "")
+        data = json.loads(request.body) if request.content_type == "application/json" else request.POST
+        rejection_reason = data.get("reason", data.get("remark", ""))
 
         if not rejection_reason:
             return JsonResponse({"error": "Rejection reason is required."}, status=400)
@@ -3175,6 +3238,7 @@ def _dashboard_panels_for(user, active_qs, company_filter):
     panels = {
         'show_people_panels': allowed("employee_records", "view"),
         'show_attendance_panels': allowed("attendance_review", "view"),
+        'show_department_panel': allowed("department_management", "view"),
         'show_attendance_tools': allowed("attendance_data", "edit"),
         'show_leave_approvals': allowed("leave_management", "approve"),
         'show_compoff_approvals': allowed("comp_off", "approve"),
@@ -3246,6 +3310,7 @@ def _dashboard_panels_for(user, active_qs, company_filter):
     return panels
 
 
+@transaction.atomic
 def _approve_compoff_item(compoff, actor=None, half_day=None, remark=""):
     """Approve a single CompOffRequest. `half_day`, if not None, lets the
     approver override the employee's original Full/Half Day choice at
@@ -3254,6 +3319,11 @@ def _approve_compoff_item(compoff, actor=None, half_day=None, remark=""):
     None leaves whatever the request already had. Returns an error message
     string on failure (e.g. payroll lock, half day on a multi-day request,
     not this approver's reportee), or None on success."""
+    from .services.compoff_verification import verification_error
+    compoff = CompOffRequest.objects.select_for_update().get(pk=compoff.pk)
+    error = verification_error(compoff)
+    if error:
+        return error
     if actor is not None and not can_approve_for_employee(actor, compoff.employee, "comp_off"):
         return "You aren't authorised to approve this employee's request."
 
@@ -3312,6 +3382,7 @@ def _extract_bulk_ids(request):
 
 @login_required
 @approval_required("comp_off")
+@require_http_methods(["POST"])
 def approve_compoff(request, compoff_id):
     try:
         compoff = CompOffRequest.objects.get(id=compoff_id)
@@ -3359,15 +3430,21 @@ def bulk_approve_compoff(request):
 
 @login_required
 @approval_required("comp_off")
+@require_http_methods(["POST"])
+@transaction.atomic
 def reject_compoff(request, compoff_id):
-    correction_request = get_object_or_404(CompOffRequest, id=compoff_id)
+    from .services.compoff_verification import verification_error
+    correction_request = get_object_or_404(CompOffRequest.objects.select_for_update(), id=compoff_id)
+    error = verification_error(correction_request)
+    if error:
+        return JsonResponse({"error": error}, status=400)
 
     if not can_approve_for_employee(request.user, correction_request.employee, "comp_off"):
         return JsonResponse({"error": "You aren't authorised to reject this employee's request."}, status=403)
 
     if request.method == "POST":
-        data = json.loads(request.body)
-        rejection_reason = data.get("reason", "")
+        data = json.loads(request.body) if request.content_type == "application/json" else request.POST
+        rejection_reason = data.get("reason", data.get("remark", ""))
 
         if not rejection_reason:
             return JsonResponse({"error": "Rejection reason is required."}, status=400)
@@ -3749,6 +3826,16 @@ def _employee_list_with_onboarding(request, show):
         if not company_id.isascii() or not company_id.isdecimal() or len(company_id) > 18:
             raise Http404
         employees = employees.filter(company_id=int(company_id))
+    status_filter = request.GET.get("status", "").strip()
+    if status_filter in {"Active", "Pending", "Left", "Archived"}:
+        employees = employees.filter(status=status_filter)
+    if request.GET.get("joined") == "month":
+        today = timezone.localdate()
+        employees = employees.filter(
+            date_of_joining__year=today.year,
+            date_of_joining__month=today.month,
+            date_of_joining__lte=today,
+        )
     progress = bulk_onboarding_progress(employees)
 
     values = list(employees.values(
@@ -4555,77 +4642,8 @@ def _employee_request_groups(employees):
 
 @login_required
 def employee_request_history(request, kind, pk=None):
-    from calendar import monthrange
-    employee = getattr(request.user, "employee_profile", None)
-    reports = Employee.objects.none()
-    own = Employee.objects.filter(user=request.user)
-    can_view_all = bool(
-        request.user.is_superuser or request.user.is_staff
-        or is_admin(request.user) or is_super_admin(request.user)
-    )
-    if employee:
-        reports = Employee.objects.filter(Q(manager=employee) | Q(reporting_person=employee)).exclude(pk=employee.pk)
-    scope = request.GET.get("scope", "all" if can_view_all else "self")
-    if scope not in {"self", "team", "all"}:
-        raise Http404("Unknown request scope.")
-    if scope == "all" and not can_view_all:
-        raise Http404("Unknown request scope.")
-    scoped_employees = Employee.objects.all() if scope == "all" else (reports if scope == "team" else own)
-    groups = _employee_request_groups(scoped_employees)
-    if kind not in groups:
-        raise Http404("Unknown request type.")
-    label, records, day_field = groups[kind]
-    # Pending is what anyone opening this page has come to act on, so an
-    # unfiltered visit lands there; "All statuses" (status=) still shows
-    # everything. A single focused record is never status-filtered -- the
-    # dashboard links straight to approved and rejected requests, and those
-    # links would 404 against a pending-only queryset.
-    status = request.GET.get("status", "" if pk is not None else "pending").lower()
-    if status and status not in {"pending", "approved", "rejected"}:
-        raise Http404("Unknown request status.")
-    if status:
-        records = records.filter(status__iexact=status)
-    month = request.GET.get("month", "")
-    if month:
-        try:
-            first = date.fromisoformat(month + "-01")
-            if first.strftime("%Y-%m") != month:
-                raise ValueError
-        except ValueError:
-            raise Http404("Invalid month.")
-        last = first.replace(day=monthrange(first.year, first.month)[1])
-        if kind == "leave":
-            records = records.filter(start_date__lte=last, end_date__gte=first)
-        elif kind == "comp-off":
-            records = records.filter(from_date__lte=last).filter(
-                Q(to_date__gte=first) | Q(to_date__isnull=True, from_date__gte=first))
-        else:
-            field = "requested_at__date" if kind == "profile" else day_field
-            records = records.filter(**{field + "__range": (first, last)})
-    if kind == "profile" and scope == "self":
-        records = records.prefetch_related("files")
-    if pk is not None:
-        records = [get_object_or_404(records, pk=pk)]
-    else:
-        records = records.order_by("-" + day_field, "-pk")
-    page = Paginator(records, 20).get_page(request.GET.get("page"))
-    if kind != "profile":
-        visible = {record.pk: record for record in page}
-        for record in visible.values():
-            record.decisions = []
-        if visible:
-            events = AuditLog.objects.filter(
-                target_type=groups[kind][1].model.__name__, target_id__in=visible,
-            ).select_related("actor").order_by("created_at", "pk")
-            for event in events:
-                visible[event.target_id].decisions.append(event)
-    return render(request, "employee/request_history.html", {
-        "kind": kind, "label": label, "focused": pk is not None,
-        "scope": scope, "has_reports": reports.exists(), "can_view_all": can_view_all,
-        "status": status, "month": month,
-        "types": [(key, group[0]) for key, group in groups.items()],
-        "page": page,
-    })
+    from .views_requests import history
+    return history(request, kind, pk=pk)
 
 
 @login_required
@@ -4735,8 +4753,14 @@ def employee_dashboard(request):
         for pk, day, status in records.order_by("-" + day_field, "-pk").values_list("pk", day_field, "status")[:4]:
             if kind == "profile":
                 day = timezone.localtime(day).date()
+            verification_status = ""
+            if kind == "comp-off":
+                request_record = records.filter(pk=pk).first()
+                if request_record and request_record.verification_status == "returned" and status.lower() == "pending":
+                    status = "Needs clarification"
+                verification_status = request_record.verification_status if request_record else ""
             recent_requests.append({"label": label, "day": day, "status": status.title(),
-                                    "kind": kind, "pk": pk})
+                                    "kind": kind, "pk": pk, "verification_status": verification_status})
     recent_requests.sort(key=lambda row: row["day"] or date.min, reverse=True)
     notices = _current_announcements(request.user, local_now)
     teammates = _dashboard_teammates(employee)
@@ -4752,6 +4776,14 @@ def employee_dashboard(request):
                           leaveapplication__start_date__lte=today, leaveapplication__end_date__gte=today)
                   .annotate(leave_through=Max("leaveapplication__end_date"))
                   .order_by("first_name", "last_name", "pk"))
+    clarification_requests = CompOffRequest.objects.filter(
+        employee=employee, status="Pending", verification_status="returned",
+    ).order_by("-pk")
+    handover_leaves = list(
+        LeaveApplication.objects.filter(
+            work_handover_to=employee, status="Approved", end_date__gte=today,
+        ).select_related("employee", "handover_accepted_by").order_by("start_date", "pk")
+    )
     department_ids = set(department_member_ids(employee).values_list("pk", flat=True))
     department_today = [row for row in company_today if row.employee.pk in department_ids]
     for row in department_today:
@@ -4774,6 +4806,8 @@ def employee_dashboard(request):
         "last_punch_received": punches.aggregate(latest=Max("received_at"))["latest"] if recent_punches else None,
         "my_requests": recent_requests[:4],
         "my_pending_count": pending_count,
+        "clarification_requests": clarification_requests,
+        "handover_leaves": handover_leaves,
         "dashboard_notices": notices[:5],
         "team_leave_today": team_leave,
         "profile_progress": onboarding_progress(employee),
@@ -5355,43 +5389,8 @@ def branch_export_excel(request):
 
 @login_required
 def my_approvals(request):
-    """A reporting person's approval inbox: pending leave, comp-off and
-    attendance-correction requests from the people who report to them.
-
-    Deliberately not behind @feature_required -- being someone's reporting
-    person IS the authorisation here, and reporting persons are typically
-    plain Employee-role logins who can't reach the admin dashboard at all.
-    The page shows nothing unless the user actually has reportees, and every
-    approve/reject action is re-checked per record server-side."""
-    approver = getattr(request.user, "employee_profile", None)
-    if approver is None:
-        return render(request, "approvals/my_approvals.html", {"has_reportees": False})
-
-    reportees = Employee.objects.filter(
-        Q(reporting_person_id=approver.id) | Q(manager_id=approver.id)
-    ).exclude(pk=approver.pk)
-
-    leave_requests = (
-        LeaveApplication.objects.select_related("employee")
-        .filter(employee__in=reportees, status="Pending").order_by("-id")
-    )
-    compoff_requests = (
-        CompOffRequest.objects.select_related("employee")
-        .filter(employee__in=reportees, status="Pending").order_by("-id")
-    )
-    correction_requests = (
-        AttendanceCorrectionRequest.objects.select_related("attendance__employee")
-        .filter(attendance__employee__in=reportees, status="Pending").order_by("-id")
-    )
-
-    return render(request, "approvals/my_approvals.html", {
-        "has_reportees": reportees.exists(),
-        "reportees": reportees.order_by("first_name", "last_name"),
-        "leave_requests": leave_requests,
-        "compoff_requests": compoff_requests,
-        "correction_requests": correction_requests,
-        "pending_total": leave_requests.count() + compoff_requests.count() + correction_requests.count(),
-    })
+    from .views_requests import approvals
+    return approvals(request)
 
 
 @login_required
@@ -5473,6 +5472,17 @@ def save_department(request, department_id=None):
     department.name = name
     department.reporting_person_id = reporting_person_id
     department.manager_id = manager_id
+    verifier_id = request.POST.get("compoff_verifier") or None
+    if verifier_id:
+        try:
+            verifier_id = int(verifier_id)
+        except (ValueError, TypeError):
+            messages.error(request, "Choose a valid comp-off verifier.")
+            return redirect("department-list")
+    if verifier_id and not Employee.objects.filter(pk=verifier_id, status="Active", user__is_active=True).exists():
+        messages.error(request, "Choose an active verifier with a login account.")
+        return redirect("department-list")
+    department.compoff_verifier_id = verifier_id
     department.save()  # also re-syncs employees following this department
 
     log_audit(request.user, action, department,
@@ -6281,11 +6291,12 @@ def get_monthly_earned_leaves(payroll_settings, month, year):
 
 def unrecorded_approved_leave_days(employee, from_date, to_date, sunday_only,
                                    recorded_dates):
-    """Approved-leave dates in the window that nothing else has counted.
+    """Approved-leave amount in the window that nothing else has counted.
 
     Approving a LeaveApplication does not create an Attendance row (see
     _approve_leave_item), so leave granted before the day arrived leaves no
-    trace in the attendance pool. These are those days.
+    trace in the attendance pool. These are those days. The return value is
+    a Decimal so an approved half-day contributes 0.50.
 
     Two things this must not do:
 
@@ -6298,19 +6309,23 @@ def unrecorded_approved_leave_days(employee, from_date, to_date, sunday_only,
       does not consume the weekend, and nor does one over a holiday;
       neither is a working day to be absent from.
     """
-    leave_dates = set()
+    leave_dates = {}
     for leave in LeaveApplication.objects.filter(
         employee=employee, status="Approved",
         start_date__lte=to_date, end_date__gte=from_date,
-    ).only("start_date", "end_date"):
+        ).only("start_date", "end_date", "is_half_day", "half_day_period"):
         day = max(leave.start_date, from_date)
         last = min(leave.end_date, to_date)
         while day <= last:
-            leave_dates.add(day)
+            # Keep the smallest amount for a date if overlapping records
+            # exist; overlapping approvals must never consume more than one
+            # day, and a half-day should remain 0.5.
+            amount = Decimal("0.50") if leave.is_half_day else Decimal("1.00")
+            leave_dates[day] = min(leave_dates.get(day, amount), amount)
             day += timedelta(days=1)
 
     if not leave_dates:
-        return []
+        return Decimal("0.00")
 
     holiday_dates = set()
     for holiday in Holiday.objects.filter(
@@ -6327,12 +6342,11 @@ def unrecorded_approved_leave_days(employee, from_date, to_date, sunday_only,
 
     off_dates = week_off_dates_in_range(
         employee, min(leave_dates), max(leave_dates), sunday_only)
-    return [
-        day for day in sorted(leave_dates)
-        if day not in recorded_dates
-        and day not in holiday_dates
-        and day not in off_dates
-    ]
+    return sum(
+        (leave_dates[day] for day in sorted(leave_dates)
+         if day not in recorded_dates and day not in holiday_dates and day not in off_dates),
+        Decimal("0.00"),
+    )
 
 
 def count_leave_days_in_range(employee, from_date, to_date, payroll_settings=None):
@@ -6386,10 +6400,10 @@ def count_leave_days_in_range(employee, from_date, to_date, payroll_settings=Non
     leave = (Decimal(str(totals["days"] or 0))
              - (totals["paid"] or Decimal("0.00")))
 
-    leave += Decimal(len(unrecorded_approved_leave_days(
+    leave += unrecorded_approved_leave_days(
         employee, from_date, to_date, sunday_only,
         set(pool.values_list("date", flat=True)),
-    )))
+    )
 
     return leave if leave > 0 else Decimal("0.00")
 
@@ -6542,10 +6556,10 @@ def calculate_leave_balance_for_period(employee, payroll_settings, from_date, to
     # was approved before the day came round leaves no row at all, so those
     # days are added on -- see unrecorded_approved_leave_days for why a day
     # with a row, a weekend or a holiday is not among them.
-    leave_taken += Decimal(len(unrecorded_approved_leave_days(
+    leave_taken += unrecorded_approved_leave_days(
         employee, effective_from_date, to_date, sunday_only,
         set(attendance_records.values_list("date", flat=True)),
-    )))
+    )
 
     if leave_taken < 0:
         leave_taken = Decimal("0.00")
@@ -7035,6 +7049,9 @@ def _resolve_attendance_register_scope(request):
         'is_global': is_global,
         'all_companies': Company.objects.filter(status='active').order_by('name') if is_global else None,
         'selected_company_id': 'all' if is_all_companies else (company.id if company else None),
+        'can_download_attendance': user.is_superuser or user.is_staff or has_feature_permission(user, 'attendance_register', 'download'),
+        'all_branches': Branch.objects.filter(is_active=True).order_by('branch_name'),
+        'departments': list(Employee.objects.values_list('department', flat=True).exclude(department__isnull=True).exclude(department='').distinct().order_by('department')),
         # Comp Off directly feeds into LWP/pay, same gate as override_lwp_view.
         # Set here rather than only on the fully-populated path so every
         # early return still carries the key the template reads.
@@ -7118,6 +7135,13 @@ def _resolve_attendance_register_scope(request):
             .order_by('first_name', 'last_name')
         )
 
+    branch_id = request.GET.get('branch_id', '').strip()
+    department = request.GET.get('department', '').strip()
+    if branch_id:
+        employees_qs = employees_qs.filter(branch_id=branch_id)
+    if department:
+        employees_qs = employees_qs.filter(department__iexact=department)
+
     # Names match partially; an employee code must match exactly, so
     # searching "2" finds employee 2, not 2, 20, 222, 245...
     search_query = request.GET.get('q', '').strip()
@@ -7160,6 +7184,8 @@ def _resolve_attendance_register_scope(request):
         'employees_list': employees_list,
         'search_query': search_query,
         'sort': sort,
+        'selected_branch_id': branch_id,
+        'selected_department': department,
         'late_marks_affect_lwp': late_marks_affect_lwp,
     }
 
@@ -7382,13 +7408,15 @@ def attendance_register_view(request):
 
 
 @login_required
-@feature_required("attendance_register", action="view")
+@feature_required("attendance_register", action="download")
 def attendance_register_export_excel(request):
     """Export the Attendance Register exactly as currently filtered
     (company/all-companies, payroll period, employee search) -- every
-    matching employee, not just the page on screen, same columns and the
-    same totals row as the HTML view (built from the same shared helpers
-    so the two can never disagree)."""
+    matching employee, not just the page on screen. The workbook contains
+    employee identity columns followed by one compact attendance cell for
+    every day in the selected payroll period."""
+    import datetime as datetime_module
+
     scope = _resolve_attendance_register_scope(request)
     if scope['early_context'] is not None:
         return HttpResponse("Nothing to export for the current filters.", status=400)
@@ -7398,9 +7426,6 @@ def attendance_register_export_excel(request):
     employees_list = scope['employees_list']
     late_marks_affect_lwp = scope['late_marks_affect_lwp']
 
-    rows = _build_attendance_register_rows(employees_list, day_columns, from_date, to_date, late_marks_affect_lwp)
-    totals = _compute_attendance_register_totals(employees_list, day_columns, from_date, to_date, late_marks_affect_lwp)
-
     wb = openpyxl.Workbook()
     ws = wb.active
     ws.title = "Attendance Register"
@@ -7408,55 +7433,46 @@ def attendance_register_export_excel(request):
     from openpyxl.styles import Font, PatternFill
     header_font = Font(bold=True, color="FFFFFF")
     header_fill = PatternFill("solid", fgColor="1F4E79")
-    total_font = Font(bold=True)
-    total_fill = PatternFill("solid", fgColor="D9E1F2")
-
-    fixed_headers = [
-        "Emp Code", "Name", "Opening", "Leave Taken", "Late", "Comp Off", "LWP",
-        "Paid Days", "Total Days", "Closing Balance", "Leave Balance", "Branch",
-    ]
-    day_headers = [col['date'].strftime("%d-%b") for col in day_columns]
-    headers = fixed_headers + day_headers + ["Late Deduction"]
+    fixed_headers = ["Employee Name", "Branch", "Department"]
+    day_headers = [col['date'].strftime("%d %b") for col in day_columns]
+    headers = fixed_headers + day_headers
     ws.append(headers)
     for cell in ws[1]:
         cell.font = header_font
         cell.fill = header_fill
 
-    for row in rows:
-        lb = row['lb']
+    attendance_lookup = {(a.employee_id, a.date): a for a in Attendance.objects.filter(
+        employee_id__in=[e.id for e in employees_list], date__gte=from_date, date__lte=to_date
+    )}
+    for employee in employees_list:
         line = [
-            row['employee'].employee_code,
-            f"{row['employee'].first_name} {row['employee'].last_name}".strip(),
-            lb.opening_balance if lb else Decimal('0.00'),
-            lb.leave_taken if lb else Decimal('0.00'),
-            lb.late if lb else 0,
-            lb.compoff if lb else Decimal('0.00'),
-            lb.leave_without_pay if lb else Decimal('0.00'),
-            lb.number_of_days_present if lb else Decimal('0.00'),
-            lb.total_number_of_days if lb else 0,
-            lb.closing_balance if lb else Decimal('0.00'),
-            lb.final_leave_balance if lb else Decimal('0.00'),
-            row['employee'].branch.branch_name if row['employee'].branch else '',
+            f"{employee.first_name} {employee.last_name}".strip(),
+            employee.branch.branch_name if employee.branch else "",
+            employee.department or "",
         ]
-        line += [day['display'] for day in row['days']]
-        line.append(row['late_deduction'])
+        for col in day_columns:
+            att = attendance_lookup.get((employee.id, col['date']))
+            in_time = att.in_time.strftime('%I:%M %p').lstrip('0') if att and att.in_time else "-"
+            out_time = att.out_time.strftime('%I:%M %p').lstrip('0') if att and att.out_time else "-"
+            hours = "-"
+            if att and att.in_time and att.out_time:
+                start = datetime_module.datetime.combine(col['date'], att.in_time)
+                end = datetime_module.datetime.combine(col['date'], att.out_time)
+                if end <= start:
+                    end += datetime_module.timedelta(days=1)
+                total_minutes = int((end - start).total_seconds() // 60)
+                hours_value, minutes_value = divmod(total_minutes, 60)
+                hours = f"{hours_value} hrs" if not minutes_value else f"{hours_value} hrs {minutes_value} mins"
+            line.append(f"In: {in_time}\nOut: {out_time}\nWorking: {hours}")
         ws.append(line)
 
-    totals_row = [
-        f"Totals ({totals['employee_count']} employees)", '',
-        totals['opening_balance'], totals['leave_taken'], totals['late'], totals['compoff'],
-        totals['leave_without_pay'], totals['number_of_days_present'], totals['total_number_of_days'],
-        totals['closing_balance'], totals['final_leave_balance'], '',
-    ]
-    totals_row += [str(d) for d in totals['days']]
-    totals_row.append(totals['late_deduction'])
-    ws.append(totals_row)
-    for cell in ws[ws.max_row]:
-        cell.font = total_font
-        cell.fill = total_fill
-
     for col_idx, header in enumerate(headers, start=1):
-        ws.column_dimensions[ws.cell(row=1, column=col_idx).column_letter].width = max(len(str(header)) + 2, 10)
+        letter = ws.cell(row=1, column=col_idx).column_letter
+        ws.column_dimensions[letter].width = 24 if col_idx > 3 else (28 if col_idx == 1 else 20)
+    from openpyxl.styles import Alignment
+    for row in ws.iter_rows(min_row=2, min_col=4):
+        for cell in row:
+            cell.alignment = Alignment(wrap_text=True, vertical="top")
 
     period_label = f"{from_date:%Y-%m-%d}_to_{to_date:%Y-%m-%d}"
     company_slug = "all_companies" if scope['is_all_companies'] else (scope['company'].short_name or scope['company'].name)
@@ -7875,6 +7891,17 @@ def leave_apply_view(request):
             # The applicant is always you; a posted employee id is ignored.
             del form.fields["employee"]
             form.instance.employee = own_employee
+            if own_employee:
+                form.fields["work_handover_to"].queryset = (
+                    form.fields["work_handover_to"].queryset
+                    .filter(department__iexact=(own_employee.department or "").strip())
+                    .exclude(pk=own_employee.pk)
+                )
+            # A handover is mandatory whenever there is another active
+            # employee available to receive it. A one-person installation
+            # has no valid recipient, so retain the legacy ability to apply
+            # leave there and let the request proceed without one.
+            form.fields["work_handover_to"].required = form.fields["work_handover_to"].queryset.exists()
         return form
 
     if request.method == "POST":
@@ -7949,6 +7976,27 @@ def leave_apply_view(request):
     })
 
 
+@login_required
+@require_http_methods(["POST"])
+def accept_leave_handover(request, leave_id):
+    employee = getattr(request.user, "employee_profile", None)
+    if employee is None:
+        raise PermissionDenied
+    leave = get_object_or_404(
+        LeaveApplication.objects.select_related("employee"),
+        pk=leave_id, work_handover_to=employee, status="Approved",
+    )
+    if leave.handover_status != "pending":
+        messages.info(request, "This handover has already been responded to.")
+        return redirect("employee-dashboard")
+    leave.handover_status = "accepted"
+    leave.handover_accepted_at = timezone.now()
+    leave.handover_accepted_by = request.user
+    leave.save(update_fields=["handover_status", "handover_accepted_at", "handover_accepted_by"])
+    messages.success(request, f"You accepted the work handover for {leave.employee}.")
+    return redirect("employee-dashboard")
+
+
 def _approve_leave_item(leave, actor=None, remark=""):
     """Approve a single LeaveApplication. Returns an error message string on
     failure (e.g. payroll lock, not this approver's reportee), or None on
@@ -8011,8 +8059,8 @@ def bulk_approve_leave(request):
 @require_POST
 def reject_leave(request, leave_id):
     try:
-        data = json.loads(request.body)
-        reason = data.get("reason")
+        data = json.loads(request.body) if request.content_type == "application/json" else request.POST
+        reason = data.get("reason") or data.get("remark")
 
         if not reason:
             return JsonResponse({"message": "Reason required"}, status=400)
@@ -8189,6 +8237,10 @@ def submit_comp_off_request(request):
             if locking_run:
                 return lock_response(locking_run, action="raise a comp-off request")
 
+            uploaded_files = request.FILES.getlist("attachments")
+            if any(uploaded.size > 10 * 1024 * 1024 for uploaded in uploaded_files):
+                return JsonResponse({"message": "Each attachment must be 10 MB or smaller."}, status=400)
+
             comp_off = CompOffRequest.objects.create(
                 employee=employee,
                 from_date=from_date_obj,
@@ -8198,12 +8250,60 @@ def submit_comp_off_request(request):
                 reason=reason,
                 is_half_day=half_day,
             )
+            for uploaded in uploaded_files:
+                CompOffRequestAttachment.objects.create(
+                    request=comp_off, file=uploaded, original_name=uploaded.name[:255], uploaded_by=request.user,
+                )
 
             return JsonResponse({"message": "Comp-Off request submitted successfully!"})
 
         except Exception as e:
             return JsonResponse({"message": f"Error: {str(e)}"}, status=400)
     return JsonResponse({"message": "Invalid request"}, status=400)
+
+
+@login_required
+@require_http_methods(["POST"])
+def submit_compoff_clarification(request, compoff_id):
+    compoff = get_object_or_404(CompOffRequest, pk=compoff_id)
+    employee = getattr(request.user, "employee_profile", None)
+    if employee is None or compoff.employee_id != employee.pk:
+        raise PermissionDenied
+    if compoff.status != "Pending" or compoff.verification_status != "returned":
+        return JsonResponse({"message": "This request is not awaiting clarification."}, status=400)
+    note = (request.POST.get("clarification_note") or "").strip()
+    files = request.FILES.getlist("attachments")
+    if not note and not files:
+        return JsonResponse({"message": "Add a clarification or at least one attachment."}, status=400)
+    if any(file.size > 10 * 1024 * 1024 for file in files):
+        return JsonResponse({"message": "Each attachment must be 10 MB or smaller."}, status=400)
+    compoff.clarification_note = note
+    compoff.clarification_submitted_at = now()
+    compoff.verification_status = "pending"
+    compoff.verified_by = None
+    compoff.verified_at = None
+    compoff.save(update_fields=["clarification_note", "clarification_submitted_at", "verification_status", "verified_by", "verified_at"])
+    for uploaded in files:
+        CompOffRequestAttachment.objects.create(
+            request=compoff, file=uploaded, original_name=uploaded.name[:255], kind="clarification", uploaded_by=request.user,
+        )
+    return JsonResponse({"message": "Clarification submitted for verification."})
+
+
+@login_required
+def download_compoff_attachment(request, attachment_id):
+    attachment = get_object_or_404(CompOffRequestAttachment.objects.select_related("request__employee"), pk=attachment_id)
+    record = attachment.request
+    employee = getattr(request.user, "employee_profile", None)
+    allowed = employee and employee.pk == record.employee_id
+    if not allowed:
+        from .services.compoff_verification import verification_requests
+        allowed = verification_requests(request.user).filter(pk=record.pk).exists() or request.user.is_staff or request.user.is_superuser
+    if not allowed:
+        raise PermissionDenied
+    response = FileResponse(attachment.file.open("rb"), content_type="application/octet-stream")
+    response["Content-Disposition"] = f'attachment; filename="{attachment.original_name or attachment.file.name.rsplit("/", 1)[-1]}"'
+    return response
 
 
 @login_required
@@ -9931,7 +10031,7 @@ def save_role_permissions(request):
     with transaction.atomic():
         for feature in Feature.objects.filter(is_active=True):
             rfp, _ = RoleFeaturePermission.objects.get_or_create(role=group, feature=feature)
-            before = snapshot(rfp, ("can_view", "can_create", "can_edit", "can_approve"))
+            before = snapshot(rfp, ("can_view", "can_create", "can_edit", "can_approve", "can_download"))
             # Every box on the matrix can be ticked -- the Super Admin decides.
             # See utils.permissions._load_feature_permissions for what a tick
             # on an action without its own function does.
@@ -9939,9 +10039,10 @@ def save_role_permissions(request):
             rfp.can_create = request.POST.get(f"can_create_{feature.id}") == "on"
             rfp.can_edit = request.POST.get(f"can_edit_{feature.id}") == "on"
             rfp.can_approve = request.POST.get(f"can_approve_{feature.id}") == "on"
+            rfp.can_download = request.POST.get(f"can_download_{feature.id}") == "on"
             rfp.updated_by = request.user
             rfp.save()
-            feature_changes = diff(before, rfp, ("can_view", "can_create", "can_edit", "can_approve"))
+            feature_changes = diff(before, rfp, ("can_view", "can_create", "can_edit", "can_approve", "can_download"))
             if feature_changes:
                 permission_changes[feature.key] = feature_changes
 

@@ -5,7 +5,7 @@ from django.shortcuts import render
 from django.urls import reverse
 
 from .pay_visibility import can_see_pay, PAY_URL_NAMES
-from .templatetags.custom_filters import dashboard_home, has_feature, has_reportees, in_group, is_employee_role
+from .templatetags.custom_filters import dashboard_home, has_feature, has_reportees, has_approval_inbox, in_group, is_employee_role
 
 
 def navigation(request):
@@ -33,6 +33,8 @@ def navigation(request):
                     pages=[entry for entry in pages if entry])
 
     directory = can("employee_records:view")
+    from .services.compoff_verification import assigned_departments
+    verifier = user.is_authenticated and assigned_departments(user).exists()
     sections = [
         section("workspace", "My workspace",
             page("Workforce analytics", "workforce-analytics", can("admin_dashboard:view")),
@@ -47,7 +49,7 @@ def navigation(request):
             page("Employee directory", "employee_list", directory, children=("employee_create", "employee_detail", "employee_edit")),
             page("Org chart", "org-chart", employee or directory),
             page("Team dashboard", "team-analytics", team),
-            page("My Approvals", "my-approvals", team),
+            page("My Approvals", "my-approvals", has_approval_inbox(user), children=("my-approvals-kind",)),
             page("Pending Onboarding", "employee_list", directory, query="?onboarding=pending"),
             page("Profile change requests", "employee_change_requests", can("employee_change_approval:view") or can("employee_change_approval:approve"), children=("employee_change_request_detail",)),
             page("Employee Offboarding", "offboarding-list", can("offboarding:view"))),
@@ -66,6 +68,7 @@ def navigation(request):
         section("leave", "Leave",
             page("Apply for leave", "leave_apply"), page("Leave Balance", "leave_balance", children=("leave_balance_report",)),
             page("Comp-off requests", "employee-request-history", args=["comp-off"], children=("employee-request-record",)),
+            page("Comp-off verification", "compoff-verification", verifier),
             page("Holiday calendar", "holiday-calendar", children=("holiday-dashboard", "earned-leaves")),
             page("Leave Credit Policy", "leave_credit_policy", can("leave_management:edit"))),
         section("payroll", "Payroll",

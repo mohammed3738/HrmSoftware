@@ -75,6 +75,11 @@ admin.site.register(CompOff)
 admin.site.register(SalaryIncrement)
 
 class CompOffRequestAdmin(admin.ModelAdmin):
+    readonly_fields = ('status', 'verification_status', 'verified_by', 'verified_at', 'verification_note', 'decided_by', 'decided_at', 'decision_note', 'rejection_reason')
+    def get_readonly_fields(self, request, obj=None):
+        if obj and obj.status != "Pending":
+            return self.readonly_fields + ('employee', 'from_date', 'to_date', 'start_time', 'end_time', 'reason', 'count', 'is_half_day')
+        return self.readonly_fields
     list_display = ('employee','from_date', 'to_date', 'count', 'status', 'rejection_reason')
     search_fields = ('emp__first_name', 'emp__last_name', 'status')
     list_filter = ('status',)

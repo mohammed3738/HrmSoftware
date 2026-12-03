@@ -24,7 +24,7 @@
 
     <!-- Favicon. The SVG mark is the one that shows; the PNG stays for
          browsers that ignore an SVG icon. -->
-    <link rel="icon" type="image/svg+xml" href="{% static 'assets/img/branding/hrms-icon.svg' %}" />
+    <link rel="icon" type="image/svg+xml" href="{% static 'assets/img/branding/hrms-icon-atlas.svg' %}" />
     <link rel="alternate icon" type="image/png" href="{% static 'assets/img/branding/favicon.png' %}" />
 
     <!-- Fonts -->
@@ -82,7 +82,7 @@
     
     <link rel="stylesheet" href="{% static 'assets/css/mobile.css' %}" />
     <link rel="stylesheet" href="{% static 'css/atlas-tokens.css' %}">
-    <link rel="stylesheet" href="{% static 'css/atlas-components.css' %}">
+    <link rel="stylesheet" href="{% static 'css/atlas-components.css' %}?v=20261202-leave-handover">
     <script defer src="{% static 'js/atlas.js' %}"></script>
   </head>
 
@@ -93,8 +93,8 @@
         <header class="atlas-header navbar">
           <button type="button" class="atlas-nav-trigger" aria-controls="atlas-nav" aria-expanded="false" aria-label="Open navigation"><i class="ri-menu-line" aria-hidden="true"></i><span>Menu</span></button>
           <a href="{% dashboard_home request.user %}" class="app-brand-link atlas-brand">
-            <img class="app-logo-colour" src="{% static 'assets/img/branding/hrms-logo.svg' %}" alt="Zaco HRMS">
-            <img class="app-logo-white" src="{% static 'assets/img/branding/hrms-logo-white.svg' %}" alt="Zaco HRMS">
+            <img class="app-logo-colour" src="{% static 'assets/img/branding/hrms-logo-atlas.svg' %}" alt="HRMS">
+            <img class="app-logo-white" src="{% static 'assets/img/branding/hrms-logo-atlas-white.svg' %}" alt="HRMS">
           </a>
           {% hrms_navigation as tree %}
           {% include 'partials/module_navigation.html' %}
@@ -362,10 +362,10 @@
                 {% endcomment %}
                 <div class="footer-container d-flex align-items-center justify-content-between py-4 gap-3 flex-md-row flex-column">
                   <div class="d-flex align-items-center gap-2 text-body text-center text-md-start">
-                    <img src="{% static 'assets/img/branding/hrms-icon.svg' %}"
+                    <img src="{% static 'assets/img/branding/hrms-icon-atlas.svg' %}"
                          alt="" aria-hidden="true"
                          class="app-logo app-logo-colour" style="height:22px; width:auto;">
-                    <img src="{% static 'assets/img/branding/hrms-icon-white.svg' %}"
+                    <img src="{% static 'assets/img/branding/hrms-icon-atlas-white.svg' %}"
                          alt="" aria-hidden="true"
                          class="app-logo app-logo-white" style="height:22px; width:auto;">
                     <span>

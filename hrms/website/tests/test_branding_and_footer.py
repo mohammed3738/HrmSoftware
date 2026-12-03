@@ -14,8 +14,8 @@ import re
 from django.conf import settings as dj_settings
 from django.test import TestCase
 
-BRANDING = ("hrms-logo.svg", "hrms-logo-white.svg",
-            "hrms-icon.svg", "hrms-icon-white.svg")
+BRANDING = ("hrms-logo-atlas.svg", "hrms-logo-atlas-white.svg",
+            "hrms-icon-atlas.svg", "hrms-icon-atlas-white.svg")
 
 # The domains, not the names: base2.html's own comment says what used to be
 # there, and that note is worth keeping.
@@ -42,19 +42,19 @@ class BrandingAssetsTest(TestCase):
     def test_the_white_variants_carry_no_brand_colour_left(self):
         """The navy half of the lockup is invisible on a dark shell, which
         is the whole reason the white files exist."""
-        for name in ("hrms-logo-white.svg", "hrms-icon-white.svg"):
+        for name in ("hrms-logo-atlas-white.svg", "hrms-icon-atlas-white.svg"):
             with self.subTest(asset=name):
                 drawing = self.drawing(name)
                 self.assertNotIn("182659", drawing)
                 self.assertNotIn("0588F6", drawing)
-                self.assertIn("#FFFFFF", drawing)
+                self.assertIn("#fff", drawing.lower())
 
     def test_the_colour_variants_keep_both_brand_colours(self):
-        for name in ("hrms-logo.svg", "hrms-icon.svg"):
+        for name in ("hrms-logo-atlas.svg", "hrms-icon-atlas.svg"):
             with self.subTest(asset=name):
                 drawing = self.drawing(name)
-                self.assertIn("#182659", drawing)
-                self.assertIn("#0588F6", drawing)
+                self.assertIn("#21acff", drawing.lower())
+                self.assertIn("#002e99", drawing.lower())
 
 
 class ShellBrandingTest(TestCase):
@@ -70,8 +70,8 @@ class ShellBrandingTest(TestCase):
         for rel in ("base2.html", "auth/login.html"):
             with self.subTest(template=rel):
                 source = self.template(rel)
-                self.assertIn("branding/hrms-logo.svg", source)
-                self.assertIn("branding/hrms-logo-white.svg", source)
+                self.assertIn("branding/hrms-logo-atlas.svg", source)
+                self.assertIn("branding/hrms-logo-atlas-white.svg", source)
                 self.assertIn("app-logo-colour", source)
                 self.assertIn("app-logo-white", source)
 
@@ -80,7 +80,7 @@ class ShellBrandingTest(TestCase):
             with self.subTest(template=rel):
                 source = self.template(rel)
                 self.assertIn('type="image/svg+xml"', source)
-                self.assertIn("branding/hrms-icon.svg", source)
+                self.assertIn("branding/hrms-icon-atlas.svg", source)
 
     def test_the_footer_names_who_built_it_and_links_only_there(self):
         source = self.template("base2.html")

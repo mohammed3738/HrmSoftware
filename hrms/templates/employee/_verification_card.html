@@ -1,0 +1,7 @@
+{% if is_verifier %}
+<section class="personal-card verification-dashboard-card">
+  <header><h2><i class="ri-shield-check-line" aria-hidden="true"></i> Comp-off verification</h2><span class="badge bg-label-warning">{{ verification_pending_count }} pending</span></header>
+  <p>Review work submitted by your assigned departments before final approval.</p>
+  <footer><a class="btn btn-primary" href="{% url 'compoff-verification' %}?verification=&amp;status=pending">View pending verification</a></footer>
+</section>
+{% endif %}

@@ -31,6 +31,7 @@
             <th>Department</th>
             <th>Reporting Person</th>
             <th>Manager</th>
+            <th>Comp-off verifier</th>
             <th class="text-center">Employees</th>
             <th class="text-end">Actions</th>
           </tr>
@@ -54,6 +55,7 @@
                 <div class="text-muted small">{{ dept.manager.employee_code }}</div>
               {% else %}<span class="text-muted">— not set —</span>{% endif %}
             </td>
+            <td>{% if dept.compoff_verifier %}{{ dept.compoff_verifier.first_name }} {{ dept.compoff_verifier.last_name }}{% else %}<span class="text-warning">Not assigned</span>{% endif %}</td>
             <td class="text-center">
               {% if dept.employee_count %}
               <button type="button" class="btn btn-sm badge bg-label-primary border-0 dept-members-btn"
@@ -85,7 +87,7 @@
             <td class="text-end">
               {% if request.user|has_feature:"department_management:edit" %}
               <button class="btn btn-sm btn-outline-primary"
-                      onclick="openDepartmentModal({{ dept.id }}, '{{ dept.name|escapejs }}', '{{ dept.reporting_person_id|default:"" }}', '{{ dept.manager_id|default:"" }}')"
+                      onclick="openDepartmentModal({{ dept.id }}, '{{ dept.name|escapejs }}', '{{ dept.reporting_person_id|default:"" }}', '{{ dept.manager_id|default:"" }}', '{{ dept.compoff_verifier_id|default:"" }}')"
                       data-bs-toggle="modal" data-bs-target="#departmentModal">
                 <i class="ri-edit-line"></i> Edit
               </button>
@@ -100,7 +102,7 @@
             </td>
           </tr>
           {% empty %}
-          <tr><td colspan="5" class="text-center text-muted py-4">{% if query %}No departments match “{{ query }}”.{% else %}No departments in this view.{% endif %}</td></tr>
+          <tr><td colspan="6" class="text-center text-muted py-4">{% if query %}No departments match "{{ query }}".{% else %}No departments in this view.{% endif %}</td></tr>
           {% endfor %}
         </tbody>
       </table>
@@ -156,7 +158,7 @@
   })();
 </script>
 
-{% if request.user|has_feature:"department_management:create" %}
+{% if request.user|has_feature:"department_management:create" or request.user|has_feature:"department_management:edit" %}
 <div class="modal fade" id="departmentModal" tabindex="-1">
   <div class="modal-dialog">
     <form method="post" id="departmentForm">
@@ -191,6 +193,14 @@
             </select>
             <div class="form-text">Approves above the reporting person. Can be the same person.</div>
           </div>
+          <div class="mb-3">
+            <label class="form-label" for="dept_compoff_verifier">Comp-off verifier</label>
+            <select name="compoff_verifier" id="dept_compoff_verifier" class="form-select">
+              <option value="">Not assigned</option>
+              {% for emp in employees %}{% if emp.user_id %}<option value="{{ emp.id }}">{{ emp.first_name }} {{ emp.last_name }} ({{ emp.employee_code }})</option>{% endif %}{% endfor %}
+            </select>
+            <div class="form-text">Checks work before approval or rejection. Cannot verify their own request. Unassigned departments cannot complete new comp-off approvals.</div>
+          </div>
           <div class="alert alert-info small mb-0">
             <i class="ri-information-line me-1"></i>
             Saving updates every employee in this department who follows the department default.
@@ -208,7 +218,7 @@
 <script>
   const DEPT_CREATE_URL = "{% url 'department-create' %}";
 
-  function openDepartmentModal(id, name, reportingPersonId, managerId) {
+  function openDepartmentModal(id, name, reportingPersonId, managerId, verifierId) {
     const form = document.getElementById("departmentForm");
     const isEdit = !!id;
     document.getElementById("departmentModalTitle").innerText = isEdit ? "Edit Department" : "Add Department";
@@ -216,6 +226,7 @@
     document.getElementById("dept_name").value = name || "";
     document.getElementById("dept_reporting_person").value = reportingPersonId || "";
     document.getElementById("dept_manager").value = managerId || "";
+    document.getElementById("dept_compoff_verifier").value = verifierId || "";
   }
 </script>
 {% endif %}

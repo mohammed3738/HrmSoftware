@@ -17,6 +17,7 @@ from datetime import date, time
 from django.contrib.auth.models import User, Group
 from django.test import TestCase, Client
 from django.urls import reverse
+from django.utils import timezone
 
 from website.models import (
     Attendance, AttendanceCorrectionRequest, Company, CompOffRequest, Department,
@@ -186,6 +187,7 @@ class ReportingPersonApprovalTest(TestCase):
         compoff = CompOffRequest.objects.create(
             employee=self.reportee, from_date=WORK_DAY, to_date=WORK_DAY,
             count=1, reason="Worked a weekend", status="Pending",
+            verification_status="verified", verified_at=timezone.now(), verified_by=self.lead_user,
         )
         resp = self._client_as(self.lead_user).post(reverse("approve_compoff", args=[compoff.id]))
         self.assertEqual(resp.status_code, 200)
@@ -264,8 +266,8 @@ class MyApprovalsPageTest(TestCase):
 
         resp = self._client_as(self.lead_user).get(reverse("my-approvals"))
         self.assertEqual(resp.status_code, 200)
-        self.assertTrue(resp.context["has_reportees"])
-        self.assertEqual([l.id for l in resp.context["leave_requests"]], [mine.id])
+        self.assertTrue(resp.context["has_reports"])
+        self.assertEqual([l.id for l in resp.context["page"]], [mine.id])
 
     def test_page_is_empty_for_someone_with_no_reportees(self):
         user = User.objects.create_user(username="map_nobody", password="pass12345")
@@ -274,7 +276,8 @@ class MyApprovalsPageTest(TestCase):
 
         resp = self._client_as(user).get(reverse("my-approvals"))
         self.assertEqual(resp.status_code, 200)
-        self.assertFalse(resp.context["has_reportees"])
+        self.assertFalse(resp.context["has_reports"])
+        self.assertEqual(len(resp.context["page"]), 0)
 
 
 class ReportsDirectlyToManagerTest(TestCase):

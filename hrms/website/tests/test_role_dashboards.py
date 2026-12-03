@@ -481,6 +481,7 @@ class HodTeamPanelTest(TestCase):
         compoff = CompOffRequest.objects.create(
             employee=self.reportee, from_date=date(2026, 6, 1), to_date=date(2026, 6, 1),
             count=1, reason="Worked a weekend", status="Pending",
+            verification_status="verified", verified_at=timezone.now(), verified_by=self.hod_user,
         )
         client = Client()
         client.force_login(self.hod_user, backend="django.contrib.auth.backends.ModelBackend")

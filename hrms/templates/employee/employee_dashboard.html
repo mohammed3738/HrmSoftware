@@ -8,7 +8,7 @@
 {% block title %}My Dashboard{% endblock %}
 
 {% block body %}
-<div class="container-xxl flex-grow-1 container-p-y atlas-personal dashboard-bento">
+<div class="container-xxl flex-grow-1 container-p-y atlas-personal dashboard-bento employee-dashboard">
   <header class="personal-heading">
     <div><time datetime="{{ local_now|date:'c' }}">{{ today|date:"l, j F" }} &middot; {{ local_now|time:"H:i" }}</time>
       <h1>{{ greeting }}, {{ employee.first_name }}</h1>
@@ -18,7 +18,7 @@
   <div class="atlas-dashboard-actions">
     <h2>Quick Actions</h2>
     <div class="atlas-actions">
-      {% if has_team %}
+      {% if request.user|has_approval_inbox %}
         <a href="{% url 'my-approvals' %}" class="btn btn-outline-primary"><i class="ri-checkbox-circle-line"></i> My Approvals{% if team_pending_total %} ({{ team_pending_total }}){% endif %}</a>
       {% endif %}
             {% comment %}
@@ -30,12 +30,12 @@
               entirely.
             {% endcomment %}
             {% if open_field_duty %}
-              <a href="{% url 'field-duty' %}" class="btn btn-danger">
+              <a href="{% url 'field-duty' %}" class="btn btn-danger field-duty-action">
                 <i class="ri-logout-circle-line me-1"></i> End Field Duty
                 <span class="badge bg-white text-danger ms-1">{{ open_field_duty.get_activity_display }}</span>
               </a>
             {% else %}
-              <a href="{% url 'field-duty' %}" class="btn btn-primary">
+              <a href="{% url 'field-duty' %}" class="btn btn-primary field-duty-action">
                 <i class="ri-login-circle-line me-1"></i> Start Field Duty
               </a>
             {% endif %}
@@ -71,51 +71,6 @@
     <a href="#dashboard-announcements">Announcements</a>
     {% if request.user|can_see_pay %}<a href="#recent-payslips">Payslips</a>{% endif %}
   </nav>
-  <div class="personal-grid">
-    <section class="personal-card" id="attendance-today">
-      <header><h2><i class="ri-time-line" aria-hidden="true"></i> Today</h2>
-        {% if shift %}<small class="shift-label">{{ shift.shift_name }}{% if shift.shift_start_time and shift.shift_end_time %} &middot; {{ shift.shift_start_time|time:"H:i" }}&ndash;{{ shift.shift_end_time|time:"H:i" }}{% endif %}</small>{% endif %}
-      </header>
-      {% if elapsed %}
-        <div class="today-duration"><strong class="personal-number">{{ elapsed }}</strong>{% if shift_minutes %}<small>of {{ shift_duration }}</small>{% endif %}</div>
-        <p>{% if check_out %}First to last punch{% else %}Since check-in{% endif %} &middot; {{ today_status }}</p>
-        {% if shift_minutes %}<progress max="{{ shift_minutes }}" value="{{ elapsed_minutes }}" aria-label="Elapsed time against scheduled shift"></progress>{% endif %}
-      {% else %}<p>{{ today_status }}</p>{% endif %}
-      {% for punch in today_punches %}
-        <div class="today-punch"><time>{{ punch.punch_time|time:"H:i" }}</time>
-          <span class="badge {% if punch.direction|lower == 'in' %}bg-label-success{% else %}bg-label-secondary{% endif %}">{{ punch.direction|default:"Punch" }}</span>
-          {% if punch.device_id != None %}<small>Device {{ punch.device_id }}</small>{% endif %}
-        </div>
-      {% empty %}
-        {% if today_attendance %}<div class="personal-line">Check-in <b>{{ check_in|time:"H:i"|default:"&mdash;" }}</b></div>
-          <div class="personal-line">Check-out <b>{{ check_out|time:"H:i"|default:"&mdash;" }}</b></div>{% endif %}
-      {% endfor %}
-      <footer>{% if last_punch_received %}<small>Last punch received <time datetime="{{ last_punch_received|date:'c' }}">{{ last_punch_received|date:"j M, H:i" }}</time></small>{% endif %}
-        <a href="{% url 'employee_attendance_detail' employee.pk %}">View attendance or regularize</a></footer>
-    </section>
-    <section class="personal-card" id="dashboard-leave-balance">
-      <header><h2><i class="ri-flight-takeoff-line" aria-hidden="true"></i> Leave balance</h2><a href="{% url 'leave_apply' %}">Apply</a></header>
-      {% if leave_balance %}
-        <div class="personal-pair balance-metrics">
-          <div><small>Available days</small><strong class="personal-number">{{ leave_balance.final_leave_balance|floatformat:"-2" }}</strong></div>
-          <div><small>Comp-off credited</small><strong class="personal-number">{{ leave_balance.compoff|floatformat:"-2" }}</strong></div>
-        </div>
-        <details class="balance-breakdown">
-          <summary>Period details</summary>
-          <p>{% if leave_balance.period_from_date and leave_balance.period_to_date %}{{ leave_balance.period_from_date|date:"j M Y" }} &ndash; {{ leave_balance.period_to_date|date:"j M Y" }}{% elif leave_balance.period_to_date %}Ending {{ leave_balance.period_to_date|date:"j M Y" }}{% elif leave_balance.period_from_date %}Starting {{ leave_balance.period_from_date|date:"j M Y" }}{% else %}Period dates unavailable{% endif %}</p>
-          <dl><div><dt>Opening balance</dt><dd>{{ leave_balance.opening_balance|floatformat:"-2" }} day{{ leave_balance.opening_balance|pluralize }}</dd></div>
-            <div><dt>Leave taken</dt><dd>{{ leave_balance.leave_taken|floatformat:"-2" }} day{{ leave_balance.leave_taken|pluralize }}</dd></div>
-            <div><dt>Leave without pay</dt><dd>{{ leave_balance.leave_without_pay|floatformat:"-2" }} day{{ leave_balance.leave_without_pay|pluralize }}</dd></div></dl>
-        </details>
-      {% else %}<p>No balance published yet.</p>{% endif %}
-      {% with h=upcoming_holidays.0 %}{% if h %}<footer>Next holiday &middot; {{ h.name }}, {{ h.holiday_date|date:"D, j M" }}</footer>{% endif %}{% endwith %}
-    </section>
-    <section class="personal-card"><header><h2><i class="ri-hourglass-line"></i> My requests</h2><span class="badge {% if my_pending_count %}bg-label-warning{% else %}bg-label-secondary{% endif %}">{{ my_pending_count }} pending</span></header>
-      {% for item in my_requests %}<div class="personal-line"><div><a href="{% url 'employee-request-record' item.kind item.pk %}">{{ item.label }}</a><small>{{ item.day|date:"j M Y" }}</small></div><span class="badge bg-label-{% if item.status == 'Approved' %}success{% elif item.status == 'Rejected' %}danger{% elif item.status == 'Pending' %}warning{% else %}secondary{% endif %}">{{ item.status }}</span></div>
-      {% empty %}<p>You have no requests yet.</p>{% endfor %}
-      <footer><a href="{% url 'employee-request-history' 'leave' %}">View request history</a></footer>
-    </section>
-  </div>
   {% if has_team %}
   <div class="team-bento">
     <!-- My Team - only for someone people actually report to -->
@@ -176,10 +131,88 @@
 
   </div>
   {% endif %}
-  <div class="personal-news">
+  {% if my_birthday_today %}
+  <div class="alert alert-danger d-flex align-items-center gap-2 mb-4" role="alert">
+    <i class="ri-cake-2-line" aria-hidden="true"></i>
+    <div><strong>Happy Birthday, {{ employee.first_name }}!</strong> Wishing you a wonderful year ahead from everyone at {{ employee.company.name|default:"the team" }}.</div>
+  </div>
+  {% endif %}
+
+  <div class="employee-bento-grid">
+    {% compoff_verification_card request.user %}
+    {% if handover_leaves %}
+    <section class="personal-card bento-full work-handover-card" id="work-handover-card">
+      <header><h2><i class="ri-share-forward-line" aria-hidden="true"></i> Work handover</h2><span class="badge bg-label-info">{{ handover_leaves|length }} assignment{{ handover_leaves|length|pluralize }}</span></header>
+      <p class="text-muted">Leave handovers assigned to you remain here until the employee's leave ends.</p>
+      <div class="work-handover-list">
+        {% for handover in handover_leaves %}
+        <div class="work-handover-item">
+          <div>
+            <strong>{{ handover.employee.first_name }} {{ handover.employee.last_name }}</strong>
+            <small>On leave from {{ handover.start_date|date:"j M Y" }} to {{ handover.end_date|date:"j M Y" }}{% if handover.is_half_day %} &middot; {{ handover.get_half_day_period_display }}{% endif %}</small>
+            {% if handover.handover_status == "accepted" %}<small class="text-success">Handover accepted{% if handover.handover_accepted_at %} on {{ handover.handover_accepted_at|date:"j M Y" }}{% endif %}</small>{% else %}<small class="text-warning">Acceptance required before taking over the work</small>{% endif %}
+          </div>
+          {% if handover.handover_status == "pending" %}
+          <form method="post" action="{% url 'accept-leave-handover' handover.pk %}">
+            {% csrf_token %}<button type="submit" class="btn btn-primary btn-sm">Accept handover</button>
+          </form>
+          {% else %}<span class="badge bg-label-success">Accepted</span>{% endif %}
+        </div>
+        {% endfor %}
+      </div>
+    </section>
+    {% endif %}
+    <section class="personal-card" id="attendance-today">
+      <header><h2><i class="ri-time-line" aria-hidden="true"></i> Today</h2>
+        {% if shift %}<small class="shift-label">{{ shift.shift_name }}{% if shift.shift_start_time and shift.shift_end_time %} &middot; {{ shift.shift_start_time|time:"H:i" }}&ndash;{{ shift.shift_end_time|time:"H:i" }}{% endif %}</small>{% endif %}
+      </header>
+      {% if elapsed %}
+        <div class="today-duration"><strong class="personal-number">{{ elapsed }}</strong>{% if shift_minutes %}<small>of {{ shift_duration }}</small>{% endif %}</div>
+        <p>{% if check_out %}First to last punch{% else %}Since check-in{% endif %} &middot; {{ today_status }}</p>
+        {% if shift_minutes %}<progress max="{{ shift_minutes }}" value="{{ elapsed_minutes }}" aria-label="Elapsed time against scheduled shift"></progress>{% endif %}
+      {% else %}<p>{{ today_status }}</p>{% endif %}
+      {% for punch in today_punches %}
+        <div class="today-punch"><time>{{ punch.punch_time|time:"H:i" }}</time>
+          <span class="badge {% if punch.direction|lower == 'in' %}bg-label-success{% else %}bg-label-secondary{% endif %}">{{ punch.direction|default:"Punch" }}</span>
+          {% if punch.device_id != None %}<small>Device {{ punch.device_id }}</small>{% endif %}
+        </div>
+      {% empty %}
+        {% if today_attendance %}<div class="personal-line">Check-in <b>{{ check_in|time:"H:i"|default:"&mdash;" }}</b></div>
+          <div class="personal-line">Check-out <b>{{ check_out|time:"H:i"|default:"&mdash;" }}</b></div>{% endif %}
+      {% endfor %}
+      <footer>{% if last_punch_received %}<small>Last punch received <time datetime="{{ last_punch_received|date:'c' }}">{{ last_punch_received|date:"j M, H:i" }}</time></small>{% endif %}
+        <a href="{% url 'employee_attendance_detail' employee.pk %}">View attendance or regularize</a></footer>
+    </section>
+    <section class="personal-card" id="dashboard-leave-balance">
+      <header><h2><i class="ri-flight-takeoff-line" aria-hidden="true"></i> Leave balance</h2><a href="{% url 'leave_apply' %}">Apply</a></header>
+      {% if leave_balance %}
+        <div class="personal-pair balance-metrics">
+          <div><small>Available days</small><strong class="personal-number">{{ leave_balance.final_leave_balance|floatformat:"-2" }}</strong></div>
+          <div><small>Comp-off credited</small><strong class="personal-number">{{ leave_balance.compoff|floatformat:"-2" }}</strong></div>
+        </div>
+        <details class="balance-breakdown">
+          <summary>Period details</summary>
+          <p>{% if leave_balance.period_from_date and leave_balance.period_to_date %}{{ leave_balance.period_from_date|date:"j M Y" }} &ndash; {{ leave_balance.period_to_date|date:"j M Y" }}{% elif leave_balance.period_to_date %}Ending {{ leave_balance.period_to_date|date:"j M Y" }}{% elif leave_balance.period_from_date %}Starting {{ leave_balance.period_from_date|date:"j M Y" }}{% else %}Period dates unavailable{% endif %}</p>
+          <dl><div><dt>Opening balance</dt><dd>{{ leave_balance.opening_balance|floatformat:"-2" }} day{{ leave_balance.opening_balance|pluralize }}</dd></div>
+            <div><dt>Leave taken</dt><dd>{{ leave_balance.leave_taken|floatformat:"-2" }} day{{ leave_balance.leave_taken|pluralize }}</dd></div>
+            <div><dt>Leave without pay</dt><dd>{{ leave_balance.leave_without_pay|floatformat:"-2" }} day{{ leave_balance.leave_without_pay|pluralize }}</dd></div></dl>
+        </details>
+      {% else %}<p>No balance published yet.</p>{% endif %}
+      {% with h=upcoming_holidays.0 %}{% if h %}<footer>Next holiday &middot; {{ h.name }}, {{ h.holiday_date|date:"D, j M" }}</footer>{% endif %}{% endwith %}
+    </section>
+    <section class="personal-card">
+      <header><h2>Attendance this period</h2><a href="{% url 'employee_attendance_detail' employee.pk %}">View attendance</a></header>
+      <p>{{ period_from|date:"j M" }} &ndash; {{ period_to|date:"j M Y" }}</p>
+      <dl class="dashboard-counts">
+        <div><dt>Present</dt><dd>{{ days_present }}</dd></div>
+        <div><dt>Half day</dt><dd>{{ days_half }}</dd></div>
+        <div><dt>Absent</dt><dd>{{ days_absent }}</dd></div>
+      </dl>
+      {% if days_late %}<small>{{ days_late }} of the present day{{ days_present|pluralize }} had a late arrival.</small>{% endif %}
+    </section>
     <section class="personal-card" id="department-today">
       <header><h2>My department today</h2><small>{{ employee.department|default:"Department unassigned" }}</small></header>
-      <div class="dashboard-team-list" data-atlas-more="8">
+      <div class="dashboard-team-list" data-atlas-more="4">
       {% for row in department_today %}<div class="personal-line"><b>{{ row.employee.first_name }} {{ row.employee.last_name }}</b><span class="badge {% if row.status == 'Present' %}bg-label-success{% else %}bg-label-secondary{% endif %}">{{ row.status }}</span></div>
       {% empty %}<p>No department members to display.</p>{% endfor %}
       </div>
@@ -188,7 +221,7 @@
       <header><h2>Absent Today - All companies</h2>
         <small>{{ today|date:"d M Y" }} &middot; {{ absent_employees_today|length }} employee{{ absent_employees_today|length|pluralize }}</small>
       </header>
-      <ul class="team-absence-list list-unstyled mb-0" data-atlas-more="8" aria-label="Today's absences across all companies">
+      <ul class="team-absence-list list-unstyled mb-0" data-atlas-more="4" aria-label="Today's absences across all companies">
         {% for row in absent_employees_today %}
         <li class="personal-line">
           <div class="company-absence-person">
@@ -199,20 +232,8 @@
         {% empty %}<li class="text-muted py-2">Nobody is absent today</li>{% endfor %}
       </ul>
     </section>
-  </div>
-  <div class="personal-news">
-    <section class="personal-card" id="dashboard-announcements"><header><h2>Announcements</h2><a href="{% url 'announcement-feed' %}">See all</a></header>
+    <section class="personal-card" id="celebrations"><header><h2>Celebrations</h2></header>
       <div data-atlas-more="4">
-      {% for notice in dashboard_notices %}<div class="personal-line with-icon"><i aria-hidden="true" class="notice-icon ri-megaphone-line"></i><div><b>{{ notice.title }}</b><p>{{ notice.body|truncatewords:35 }}</p></div><small>{% if not notice.was_read %}Unread &middot; {% endif %}{{ notice.starts_at|date:"j M" }}</small></div>{% empty %}<p>No current announcements for your company.</p>{% endfor %}
-      </div>
-    </section>
-    <div class="personal-stack"><section class="personal-card" id="team-leave-today">
-      <header><h2>Team on leave today</h2><small>{{ team_leave_today|length }} away</small></header>
-      <div data-atlas-more="4">
-      {% for person in team_leave_today %}{% include "employee/_team_leave_person.html" %}
-      {% empty %}<p>No approved team leave today.</p>{% endfor %}
-      </div>
-    </section><section class="personal-card" id="celebrations"><header><h2>Celebrations</h2></header>
       {% for event in celebrations %}
         <div class="personal-line with-icon">{% include "employee/_dashboard_avatar.html" with person=event.person only %}
           <div><b>{{ event.person.first_name }} {{ event.person.last_name }}</b><small>{{ event.label }} &middot; {{ event.date|date:"j M" }}</small></div>
@@ -224,29 +245,60 @@
           {% endif %}
         </div>
       {% empty %}<p>No birthdays in the next seven days or work anniversaries this month.</p>{% endfor %}
+      </div>
+      {% if received_wishes %}<h3 class="h6 mt-3">Wishes for you</h3>{% endif %}
+      <div data-atlas-more="3" data-atlas-more-title="Wishes for you">
       {% for wish in received_wishes %}
-        {% if forloop.first %}<h3 class="h6 mt-3">Wishes for you</h3>{% endif %}
         <div class="personal-line"><span>{{ wish.sender.first_name }} {{ wish.sender.last_name }} wished you a happy {% if wish.occasion == "anniversary" %}work anniversary{% else %}birthday{% endif %}.</span><small>{{ wish.sent_at|date:"j M" }}</small></div>
       {% endfor %}
-    </section></div>
-  </div>
-  {% if my_birthday_today %}
-  <div class="alert alert-danger d-flex align-items-center gap-2 mb-4" role="alert">
-    <i class="ri-cake-2-line" aria-hidden="true"></i>
-    <div><strong>Happy Birthday, {{ employee.first_name }}!</strong> Wishing you a wonderful year ahead from everyone at {{ employee.company.name|default:"the team" }}.</div>
-  </div>
-  {% endif %}
-
-  <!-- Who this employee reports to -->
-  <div class="mb-4">
-    {% include "employee/_reporting_line.html" with subject=employee heading="My Reporting Line" show_chart=True %}
-  </div>
-
-  <div class="personal-grid">
+      </div>
+    </section>
+    <section class="personal-card"><header><h2><i class="ri-hourglass-line"></i> My requests</h2><span class="badge {% if my_pending_count %}bg-label-warning{% else %}bg-label-secondary{% endif %}">{{ my_pending_count }} pending</span></header>
+      {% for item in my_requests %}<div class="personal-line"><div><a href="{% url 'employee-request-record' item.kind item.pk %}">{{ item.label }}</a><small>{{ item.day|date:"j M Y" }}</small></div><span class="badge bg-label-{% if item.status == 'Approved' %}success{% elif item.status == 'Rejected' %}danger{% elif item.status == 'Needs clarification' %}warning{% elif item.status == 'Pending' %}warning{% else %}secondary{% endif %}">{{ item.status }}</span></div>
+      {% empty %}<p>You have no requests yet.</p>{% endfor %}
+      <footer><a href="{% url 'employee-request-history' 'leave' %}">View request history</a></footer>
+    </section>
+    {% for item in clarification_requests %}
+    <section class="personal-card bento-wide clarification-card">
+      <header><h2><i class="ri-questionnaire-line"></i> Comp-off clarification needed</h2><span class="badge bg-label-warning">Action required</span></header>
+      <p>The verifier requested more information for your comp-off request dated {{ item.from_date|date:"j M Y" }}.</p>
+      {% if item.verification_note %}<p class="mb-2"><strong>Verifier note:</strong> {{ item.verification_note }}</p>{% endif %}
+      <form method="post" action="{% url 'submit-compoff-clarification' item.pk %}" enctype="multipart/form-data">
+        {% csrf_token %}
+        <label for="clarification-{{ item.pk }}">Clarification</label>
+        <textarea id="clarification-{{ item.pk }}" name="clarification_note" class="form-control" rows="3" placeholder="Explain the work completed or add any missing details."></textarea>
+        <label class="mt-2" for="clarification-files-{{ item.pk }}">Additional attachments</label>
+        <input id="clarification-files-{{ item.pk }}" type="file" name="attachments" multiple class="form-control" accept=".pdf,.png,.jpg,.jpeg,.doc,.docx,.xls,.xlsx">
+        <small class="text-muted">Multiple files are supported. Maximum 10 MB per file.</small>
+        <button class="btn btn-primary mt-3" type="submit">Submit clarification</button>
+      </form>
+    </section>
+    {% empty %}{% endfor %}
+    <section class="personal-card"><header><h2>Upcoming leave</h2><a href="{% url 'employee-request-history' 'leave' %}">History</a></header>{% for app in approved_upcoming %}<div class="personal-line"><a href="{% url 'employee-request-record' 'leave' app.pk %}">{{ app.start_date|date:"j M" }} &ndash; {{ app.end_date|date:"j M" }}</a> <span>Approved</span></div>{% empty %}<p>No upcoming approved leave.</p>{% endfor %}</section>
+    <section class="personal-card">
+      <header><h2>Upcoming holidays</h2></header>
+      {% for holiday in upcoming_holidays %}
+        <div class="leave-holiday"><time datetime="{{ holiday.holiday_date|date:'Y-m-d' }}"><small>{{ holiday.holiday_date|date:"M" }}</small>{{ holiday.holiday_date|date:"j" }}</time>
+          <div><b>{{ holiday.name }}</b><small>{{ holiday.holiday_date|date:"l, Y" }} &middot; {{ holiday.holiday_type.name }}</small></div></div>
+      {% empty %}<p>No upcoming holidays.</p>{% endfor %}
+    </section>
+    <section class="personal-card bento-wide" id="dashboard-announcements"><header><h2>Announcements</h2><a href="{% url 'announcement-feed' %}">See all</a></header>
+      <div data-atlas-more="4">
+      {% for notice in dashboard_notices %}<div class="personal-line with-icon"><i aria-hidden="true" class="notice-icon ri-megaphone-line"></i><div><b>{{ notice.title }}</b><p>{{ notice.body|truncatewords:35 }}</p></div><small>{% if not notice.was_read %}Unread &middot; {% endif %}{{ notice.starts_at|date:"j M" }}</small></div>{% empty %}<p>No current announcements for your company.</p>{% endfor %}
+      </div>
+    </section>
     <section class="personal-card"><header><h2>My profile</h2><a href="{% url 'my_profile' %}">My details</a></header>
       <strong class="personal-number">{{ profile_progress.percent }}%</strong><progress max="100" value="{{ profile_progress.percent }}" aria-label="Profile completion"></progress>
       <p>{{ employee.designation }} &middot; {{ employee.employee_code }}</p></section>
-    {% if request.user|can_see_pay %}<section class="personal-card"><header><h2>My pay</h2><a href="{% url 'salary-slips' %}">Statements</a></header>
+    <div class="bento-wide bento-reporting">{% include "employee/_reporting_line.html" with subject=employee heading="My Reporting Line" show_chart=True %}</div>
+    <section class="personal-card" id="team-leave-today">
+      <header><h2>Team on leave today</h2><small>{{ team_leave_today|length }} away</small></header>
+      <div data-atlas-more="4">
+      {% for person in team_leave_today %}{% include "employee/_team_leave_person.html" %}
+      {% empty %}<p>No approved team leave today.</p>{% endfor %}
+      </div>
+    </section>
+    {% if request.user|can_see_pay %}<section class="personal-card bento-full"><header><h2>My pay</h2><a href="{% url 'salary-slips' %}">Statements</a></header>
       {% with r=recent_payslips.0 %}{% if r %}<strong class="personal-number">&#8377;{{ r.net_salary|floatformat:"-2" }}</strong>{% if r.net_salary > 0 %}<p>{% if r.payment_date %}Paid on {{ r.payment_date|date:"j F Y" }}{% else %}Payment date awaiting confirmation{% endif %}</p>{% endif %}<a href="{% url 'salary-slip' r.pk %}?format=pdf">{{ r.payroll.month|date:"F Y" }} &middot; Download slip</a>{% else %}<p>No finalized salary slip yet.</p>{% endif %}{% endwith %}
       <details id="recent-payslips"><summary>Recent payslips</summary>
       {% for record in recent_payslips %}
@@ -256,26 +308,6 @@
       {% empty %}<p>No finalized payslips yet.</p>{% endfor %}
       </details>
       <footer><a href="{% url 'advances-list' %}">Outstanding advances &middot; &#8377;{{ advance_balance }}</a></footer></section>{% endif %}
-    <section class="personal-card"><header><h2>Upcoming leave</h2><a href="{% url 'employee-request-history' 'leave' %}">History</a></header>{% for app in approved_upcoming %}<div class="personal-line"><a href="{% url 'employee-request-record' 'leave' app.pk %}">{{ app.start_date|date:"j M" }} &ndash; {{ app.end_date|date:"j M" }}</a> <span>Approved</span></div>{% empty %}<p>No upcoming approved leave.</p>{% endfor %}</section>
-  </div>
-  <div class="dashboard-period-grid">
-    <section class="personal-card">
-      <header><h2>Attendance this period</h2><a href="{% url 'employee_attendance_detail' employee.pk %}">View attendance</a></header>
-      <p>{{ period_from|date:"j M" }} &ndash; {{ period_to|date:"j M Y" }}</p>
-      <dl class="dashboard-counts">
-        <div><dt>Present</dt><dd>{{ days_present }}</dd></div>
-        <div><dt>Half day</dt><dd>{{ days_half }}</dd></div>
-        <div><dt>Absent</dt><dd>{{ days_absent }}</dd></div>
-      </dl>
-      {% if days_late %}<small>{{ days_late }} of the present day{{ days_present|pluralize }} had a late arrival.</small>{% endif %}
-    </section>
-    <section class="personal-card">
-      <header><h2>Upcoming holidays</h2></header>
-      {% for holiday in upcoming_holidays %}
-        <div class="leave-holiday"><time datetime="{{ holiday.holiday_date|date:'Y-m-d' }}"><small>{{ holiday.holiday_date|date:"M" }}</small>{{ holiday.holiday_date|date:"j" }}</time>
-          <div><b>{{ holiday.name }}</b><small>{{ holiday.holiday_date|date:"l, Y" }} &middot; {{ holiday.holiday_type.name }}</small></div></div>
-      {% empty %}<p>No upcoming holidays.</p>{% endfor %}
-    </section>
   </div>
 </div>
 {% endblock %}

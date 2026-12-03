@@ -1,6 +1,7 @@
 {% extends 'base2.html' %} {% block title %}Attendance Records{% endblock %}
 {% block body %}
 <div class="container-xxl flex-grow-1 container-p-y">
+  {% include "attendance/_late_attendance_policy.html" %}
   <header class="atlas-page-heading"><h1>Attendance Records</h1></header>
   <div class="card p-3">
 
@@ -324,22 +325,19 @@
     <span class="close-btn" onclick="closeCompOffModal()">&times;</span>
     <h3 class="modal-title">🌤️ Comp-Off Request</h3>
 
+    {% include "attendance/_compoff_policy.html" %}
     <form id="compOffForm" class="modal-form">
       {% csrf_token %}
       <input type="hidden" id="comp_off_employee_id" name="employee_id" />
 
-      <div class="form-group">
-        <label>From Date</label>
-        <input type="date" id="comp_off_from_date" name="from_date" required />
-        <label for="comp_off_start_time">Start time</label>
-        <input type="time" id="comp_off_start_time" name="start_time" required />
+      <div class="form-group compoff-date-row">
+        <div class="compoff-field"><label for="comp_off_from_date">From date</label><input type="date" id="comp_off_from_date" name="from_date" required /></div>
+        <div class="compoff-field"><label for="comp_off_start_time">Start time</label><input type="time" id="comp_off_start_time" name="start_time" lang="en-US" step="60" required /></div>
       </div>
 
-      <div class="form-group">
-        <label>To Date</label>
-        <input type="date" id="comp_off_to_date" name="to_date" required />
-        <label for="comp_off_end_time">End time</label>
-        <input type="time" id="comp_off_end_time" name="end_time" required />
+      <div class="form-group compoff-date-row">
+        <div class="compoff-field"><label for="comp_off_to_date">To date</label><input type="date" id="comp_off_to_date" name="to_date" required /></div>
+        <div class="compoff-field"><label for="comp_off_end_time">End time</label><input type="time" id="comp_off_end_time" name="end_time" lang="en-US" step="60" required /></div>
       </div>
 
       <div class="form-group form-check">
@@ -382,20 +380,62 @@
     top: 0;
     width: 100%;
     height: 100%;
-    overflow-y: auto;
+    overflow: hidden;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    padding: 1rem;
+    box-sizing: border-box;
     background-color: rgba(0, 0, 0, 0.5);
     animation: fadeIn 0.3s ease-in-out;
   }
 
   .custom-modal-content {
     background: #fff;
-    margin: 5% auto;
-    padding: 25px 30px;
+    margin: 0;
+    padding: 18px 20px;
     border-radius: 12px;
-    width: 450px;
-    max-width: 90%;
+    width: min(580px, 100%);
+    max-width: 100%;
+    max-height: calc(100dvh - 2rem);
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
     box-shadow: 0 6px 20px rgba(0, 0, 0, 0.25);
     position: relative;
+  }
+  #compOffModal .policy-card { margin-bottom: .45rem; padding: .65rem .75rem; }
+  #compOffModal .policy-card-heading { gap: .5rem; }
+  #compOffModal .policy-summary-grid { gap: .4rem; margin-top: .55rem; }
+  #compOffModal .policy-summary-grid > div { padding: .45rem; }
+  #compOffModal .policy-details { margin-top: .45rem; padding-top: .45rem; }
+  #compOffModal .modal-form { min-height: 0; overflow: visible; }
+  #compOffModal .form-group { margin-bottom: .55rem; }
+  #compOffModal .compoff-date-row { display: grid; grid-template-columns: 1fr 1fr; gap: .65rem; }
+  #compOffModal .compoff-field label { display:block; margin-bottom:.2rem; }
+  #compOffModal textarea { min-height: 3.2rem; max-height: 5rem; }
+  #correctionModal .modal-title { display:flex; align-items:center; gap:.6rem; font-weight:700; font-size:0; margin:0 2rem .9rem 0; color:#1268dc; }
+  #correctionModal .modal-title::before { content:"◷"; color:#111827; font-size:1.6rem; }
+  #correctionModal .modal-title::after { content:"Attendance Correction Request"; font-size:1.45rem; }
+  #correctionModal .modal-form { min-height:0; overflow-y:auto; padding-right:.15rem; }
+  #correctionModal .form-group { margin-bottom:.8rem; }
+  #correctionModal label { display:block; margin-bottom:.3rem; font-weight:600; color:#26344d; }
+  #correctionModal input:not([type="checkbox"]), #correctionModal textarea, #compOffModal input[type="time"] { width:100%; min-height:2.35rem; border:1px solid #cbd5e1; border-radius:.45rem; padding:.55rem .65rem; }
+  #correctionModal input:focus, #correctionModal textarea:focus, #compOffModal input[type="time"]:focus { border-color:#1268dc; box-shadow:0 0 0 .18rem rgba(18,104,220,.12); outline:0; }
+  #correctionModal .form-actions { display:flex; justify-content:space-between; gap:.75rem; margin-top:.8rem; padding-top:.75rem; border-top:1px solid #e5e7eb; }
+  #correctionModal .form-actions button { min-width:8rem; }
+  @media (max-width: 575px) {
+    .custom-modal { padding: .5rem; }
+    .custom-modal-content { padding: 12px 14px; border-radius: 14px; max-height: calc(100dvh - 1rem); }
+    #compOffModal .modal-title { font-size: 1.15rem; margin-bottom: .5rem; }
+    #compOffModal .policy-card p { display:none; }
+    #compOffModal .policy-summary-grid { grid-template-columns: 1fr; }
+    #compOffModal .policy-summary-grid > div { padding: .35rem .5rem; }
+    #compOffModal .compoff-date-row { gap: .45rem; }
+    #compOffModal .form-actions { margin-top: .35rem; }
+    #correctionModal .modal-title::after { font-size:1.15rem; }
+    #correctionModal .form-group { margin-bottom:.55rem; }
+    #correctionModal .form-actions button { min-width:0; flex:1; }
   }
 
   .modal-title {
@@ -589,7 +629,7 @@
       momToggle.checked = false;
       momToggle.dispatchEvent(new Event("change"));
     }
-    document.getElementById("correctionModal").style.display = "block";
+    document.getElementById("correctionModal").style.display = "flex";
   }
 
   function closeCorrectionModal() {
@@ -601,7 +641,7 @@
     document.getElementById("comp_off_from_date").value = date;
     document.getElementById("comp_off_to_date").value = date;
     updateHalfDayAvailability();
-    document.getElementById("compOffModal").style.display = "block";
+    document.getElementById("compOffModal").style.display = "flex";
   }
 
   function closeCompOffModal() {
@@ -732,29 +772,35 @@ document.addEventListener("DOMContentLoaded", function () {
       </div>
       <div class="modal-body">
         <label class="form-label fw-semibold" for="dlAllMode">Download for</label>
-        <select id="dlAllMode" class="form-select form-select-sm mb-3">
-          <option value="current">What's on screen now ({{ export_from }}{% if export_to != export_from %} to {{ export_to }}{% endif %})</option>
-          <option value="month">A month</option>
-          <option value="year">A year</option>
-          <option value="custom">Custom dates</option>
-        </select>
-        <div data-dlall="month" class="d-none">
-          <label class="form-label" for="dlAllMonth">Month</label>
-          <input type="month" id="dlAllMonth" class="form-control form-control-sm">
-          <small class="text-muted">Calendar month, 1st to last day.</small>
+        <div class="mb-3">
+          <label class="form-label fw-semibold" for="dlAllPeriod">Payroll month</label>
+          <select id="dlAllPeriod" class="form-select form-select-sm">
+            {% for period in available_periods %}
+            <option value="{{ period.to_date|date:'Y-m-d' }}" {% if selected_period == period.to_date|date:'Y-m-d' %}selected{% endif %}>{{ period.label }}</option>
+            {% endfor %}
+          </select>
+          <small class="text-muted">Uses the configured payroll dates, for example 27 Nov to 26 Dec.</small>
         </div>
-        <div data-dlall="year" class="d-none">
-          <label class="form-label" for="dlAllYear">Year</label>
-          <input type="number" id="dlAllYear" class="form-control form-control-sm" min="2000" max="2100" value="{{ current_year }}">
-        </div>
-        <div data-dlall="custom" class="d-none row g-2">
-          <div class="col-6"><label class="form-label" for="dlAllFrom">From</label><input type="date" id="dlAllFrom" class="form-control form-control-sm" value="{{ from_date }}"></div>
-          <div class="col-6"><label class="form-label" for="dlAllTo">To</label><input type="date" id="dlAllTo" class="form-control form-control-sm" value="{{ to_date }}"></div>
+        <div class="row g-2">
+          <div class="col-sm-6">
+            <label class="form-label fw-semibold" for="dlAllBranch">Branch</label>
+            <select id="dlAllBranch" class="form-select form-select-sm">
+              <option value="">All branches</option>
+              {% for branch in all_branches %}<option value="{{ branch.id }}" {% if selected_branch_id == branch.id|stringformat:'s' %}selected{% endif %}>{{ branch.branch_name }}</option>{% endfor %}
+            </select>
+          </div>
+          <div class="col-sm-6">
+            <label class="form-label fw-semibold" for="dlAllDepartment">Department</label>
+            <select id="dlAllDepartment" class="form-select form-select-sm">
+              <option value="">All departments</option>
+              {% for department in departments %}<option value="{{ department }}" {% if selected_department == department %}selected{% endif %}>{{ department }}</option>{% endfor %}
+            </select>
+          </div>
         </div>
         <p class="text-muted small mt-3 mb-0">
           Uses the Company and Department chosen on the page
           ({% if selected_company_id %}one company{% else %}all companies{% endif %}, {{ selected_department|default:"all departments" }}).
-          The file has a day-by-day sheet and a per-employee summary sheet. Up to one year at a time.
+          The file has one row per employee and one compact column per day with In, Out, and Working values.
         </p>
         <div id="dlAllError" class="text-danger small mt-2 d-none"></div>
       </div>
@@ -769,42 +815,24 @@ document.addEventListener("DOMContentLoaded", function () {
 <script>
 (function () {
   const exportUrl = "{% url 'attendance_export' %}";
-  const current = { from: "{{ export_from }}", to: "{{ export_to }}" };
-  const scope = { company_id: "{{ selected_company_id|escapejs }}", department: "{{ selected_department|escapejs }}" };
-  const mode = document.getElementById("dlAllMode");
+  const scope = { company_id: "{{ selected_company_id|escapejs }}" };
+  const period = document.getElementById("dlAllPeriod");
   const err = document.getElementById("dlAllError");
-  const pad = n => String(n).padStart(2, "0");
-
-  mode.addEventListener("change", function () {
-    document.querySelectorAll("[data-dlall]").forEach(el => el.classList.toggle("d-none", el.dataset.dlall !== mode.value));
-    err.classList.add("d-none");
-  });
 
   function range() {
-    if (mode.value === "current") return current;
-    if (mode.value === "month") {
-      const v = document.getElementById("dlAllMonth").value;          // "2026-07"
-      if (!v) return "Pick a month.";
-      const [y, m] = v.split("-").map(Number);
-      return { from: `${v}-01`, to: `${v}-${pad(new Date(y, m, 0).getDate())}` };
-    }
-    if (mode.value === "year") {
-      const y = parseInt(document.getElementById("dlAllYear").value, 10);
-      if (!y) return "Enter a year.";
-      return { from: `${y}-01-01`, to: `${y}-12-31` };
-    }
-    const from = document.getElementById("dlAllFrom").value, to = document.getElementById("dlAllTo").value;
-    if (!from || !to) return "Pick both dates.";
-    if (Math.abs(new Date(to) - new Date(from)) / 86400000 > 366) return "Choose one year or less.";
-    return { from, to };
+    if (!period.value) return "Choose a payroll month.";
+    return { period: period.value };
   }
 
   document.getElementById("dlAllGo").addEventListener("click", function () {
     const r = range();
     if (typeof r === "string") { err.textContent = r; err.classList.remove("d-none"); return; }
-    const q = new URLSearchParams({ from_date: r.from, to_date: r.to });
+    const q = new URLSearchParams({ period: r.period });
     if (scope.company_id) q.set("company_id", scope.company_id);
-    if (scope.department) q.set("department", scope.department);
+    const branch = document.getElementById("dlAllBranch").value;
+    const department = document.getElementById("dlAllDepartment").value;
+    if (branch) q.set("branch_id", branch);
+    if (department) q.set("department", department);
     window.location.href = exportUrl + "?" + q;
   });
 })();

@@ -117,12 +117,13 @@
                         <th class="text-center" style="width:90px;">Create</th>
                         <th class="text-center" style="width:90px;">Edit</th>
                         <th class="text-center" style="width:90px;">Approve</th>
+                        <th class="text-center" style="width:90px;">Download</th>
                       </tr>
                     </thead>
                     <tbody>
                       {% for category, rows in features_by_category.items %}
                       <tr class="table-light">
-                        <td colspan="5" class="fw-semibold text-uppercase text-muted" style="font-size:.72rem;letter-spacing:.06em;">
+                        <td colspan="6" class="fw-semibold text-uppercase text-muted" style="font-size:.72rem;letter-spacing:.06em;">
                           {{ category }}
                         </td>
                       </tr>
@@ -172,6 +173,16 @@
                           <input type="checkbox" class="form-check-input" name="can_approve_{{ row.feature.id }}"
                                  title="This feature has no separate approve function; ticking it opens the feature's pages read-only."
                                  {% if row.permission.can_approve %}checked{% endif %}>
+                          {% endif %}
+                        </td>
+                        <td class="text-center">
+                          {% if row.feature.has_download %}
+                          <input type="checkbox" class="form-check-input" name="can_download_{{ row.feature.id }}"
+                                 {% if row.permission.can_download %}checked{% endif %}>
+                          {% else %}
+                          <input type="checkbox" class="form-check-input" name="can_download_{{ row.feature.id }}"
+                                 title="This feature has no download/export function."
+                                 {% if row.permission.can_download %}checked{% endif %}>
                           {% endif %}
                         </td>
                       </tr>

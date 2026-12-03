@@ -19,7 +19,7 @@ from django.db import transaction
 
 from website.permissions_registry import FEATURES, SEED_GRANTS, SYSTEM_ROLES
 
-ACTIONS = ("view", "create", "edit", "approve")
+ACTIONS = ("view", "create", "edit", "approve", "download")
 
 
 class Command(BaseCommand):

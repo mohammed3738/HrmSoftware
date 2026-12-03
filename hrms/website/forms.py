@@ -597,19 +597,59 @@ class LeaveApplicationForm(forms.ModelForm):
     def clean(self):
         cleaned = super().clean()
         start, end = cleaned.get("start_date"), cleaned.get("end_date")
+        employee = cleaned.get("employee") or getattr(self.instance, "employee", None)
+        is_half_day = cleaned.get("is_half_day")
         if start and end and end < start:
             self.add_error("end_date", "End date must be on or after the start date.")
+        if is_half_day and start and end and start != end:
+            self.add_error("end_date", "Half-day leave must be for one date only.")
+        if is_half_day and not cleaned.get("half_day_period"):
+            self.add_error("half_day_period", "Select first half or second half.")
+        if not is_half_day:
+            cleaned["half_day_period"] = ""
+        handover = cleaned.get("work_handover_to")
+        if employee and handover and employee.pk == handover.pk:
+            self.add_error("work_handover_to", "Work handover must be assigned to another employee.")
+        if handover and handover.status != "Active":
+            self.add_error("work_handover_to", "Select an active employee.")
+        if employee and handover:
+            employee_team = (employee.department or "").strip().casefold()
+            handover_team = (handover.department or "").strip().casefold()
+            if not employee_team or employee_team != handover_team:
+                self.add_error("work_handover_to", "Work handover must be assigned to an employee from the same team.")
+        # Employee self-service applications require a handover. Existing
+        # admin/on-behalf workflows remain compatible with older records.
+        if "employee" not in self.fields and self.fields["work_handover_to"].required and not handover:
+            self.add_error("work_handover_to", "Work handover is required.")
         return cleaned
 
     class Meta:
         model = LeaveApplication
-        fields = ['employee', 'start_date', 'end_date', 'reason']
+        fields = ['employee', 'start_date', 'end_date', 'is_half_day', 'half_day_period', 'work_handover_to', 'reason']
         widgets = {
             'employee': forms.Select(attrs={'class':'form-control'}),
             'start_date': forms.DateInput(attrs={'type':'date','class':'form-control'}),
             'end_date': forms.DateInput(attrs={'type':'date','class':'form-control'}),
+            'is_half_day': forms.CheckboxInput(attrs={'class':'form-check-input'}),
+            'half_day_period': forms.Select(attrs={'class':'form-select'}),
+            'work_handover_to': forms.Select(attrs={'class':'form-select'}),
             'reason': forms.Textarea(attrs={'class':'form-control','rows':3}),
         }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        handover_qs = Employee.objects.filter(status='Active').order_by('first_name', 'last_name')
+        selected_employee = self.instance.employee if self.instance and self.instance.employee_id else None
+        if not selected_employee and self.data.get('employee'):
+            selected_employee = Employee.objects.filter(pk=self.data.get('employee')).first()
+        if selected_employee and selected_employee.department:
+            handover_qs = handover_qs.filter(department__iexact=selected_employee.department.strip())
+        self.fields['work_handover_to'].queryset = handover_qs
+        self.fields['work_handover_to'].label = 'Work handover to'
+        self.fields['work_handover_to'].empty_label = 'Select an employee'
+        self.fields['is_half_day'].label = 'Half-day leave'
+        self.fields['half_day_period'].label = 'Half-day period'
+        self.fields['half_day_period'].required = False
 
 
 

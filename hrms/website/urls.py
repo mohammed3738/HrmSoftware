@@ -6,6 +6,7 @@ from website import views_biometric
 from website import views_field_duty
 from website import navigation, views_org
 from website import views_password_reset
+from website import views_requests
 
 urlpatterns = [    
     # path('',views.test,name="test"),
@@ -264,6 +265,13 @@ urlpatterns = [
     path('leave-balance/employee/<int:employee_id>/recalc/', views.recalc_employee_leave_balance, name='recalc-employee-leave'),
     # Departments & reporting line
     path('my-approvals/', views.my_approvals, name='my-approvals'),
+    path('my-approvals/<slug:kind>/', views_requests.approvals, name='my-approvals-kind'),
+    path('requests/<slug:kind>/<int:pk>/decide/', views_requests.decide, name='request-decide'),
+    path('comp-off/verification/', views_requests.verifications, name='compoff-verification'),
+    path('comp-off/verification/<int:pk>/', views_requests.verify, name='compoff-verify'),
+    path('comp-off/<int:compoff_id>/clarification/', views.submit_compoff_clarification, name='submit-compoff-clarification'),
+    path('comp-off/attachment/<int:attachment_id>/', views.download_compoff_attachment, name='download-compoff-attachment'),
+    path('leave-handover/<int:leave_id>/accept/', views.accept_leave_handover, name='accept-leave-handover'),
     path('departments/', views.department_list, name='department-list'),
     path('departments/save/', views.save_department, name='department-create'),
     path('departments/<int:department_id>/save/', views.save_department, name='department-edit'),

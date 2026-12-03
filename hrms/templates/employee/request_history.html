@@ -1,22 +1,30 @@
 {% extends "base2.html" %}
 {% load custom_filters %}
-{% block title %}Request history{% endblock %}
+{% block title %}{{ page_title }}{% endblock %}
 {% block body %}
 <div class="container-xxl container-p-y atlas-personal">
-  <header class="personal-heading"><div><a href="{% dashboard_home request.user %}">Dashboard</a><h1>Request history</h1></div></header>
+  <header class="personal-heading"><div><a href="{% dashboard_home request.user %}">Dashboard</a><h1>{{ page_title }}</h1></div>
+    <div class="atlas-actions"><a class="btn btn-outline-primary" href="{% querystring export='filtered' page=None %}">Export filtered requests</a><a class="btn btn-primary" href="{% querystring export='all' page=None %}">Export all requests / statuses</a></div>
+  </header>
+  <p class="text-muted">Exports include every matching page within your permitted scope and selected month. {% if verification_mode %}All requests / statuses includes every comp-off verification state and final decision.{% else %}All requests / statuses includes all request types and statuses.{% endif %}</p>
   <section class="personal-card">
+    {% if not verification_mode %}
     <nav class="request-filters" aria-label="Request type">
-      {% for key, name in types %}<a href="{% url 'employee-request-history' key %}{% querystring page=None %}" {% if kind == key %}aria-current="page"{% endif %}>{{ name }}</a>{% endfor %}
+      {% for key, name in types %}<a href="{% if approval_mode %}{% url 'my-approvals-kind' key %}{% else %}{% url 'employee-request-history' key %}{% endif %}{% querystring page=None scope=None export=None %}" {% if kind == key %}aria-current="page"{% endif %}>{{ name }}</a>{% endfor %}
     </nav>
-    <form method="get" action="{% url 'employee-request-history' kind %}" class="d-flex flex-wrap gap-3 align-items-end my-3">
+    {% endif %}
+    <form method="get" class="d-flex flex-wrap gap-3 align-items-end my-3">
+      {% if not verification_mode %}
       <label>Whose requests<select name="scope" class="form-select"><option value="self" {% if scope == "self" %}selected{% endif %}>My requests</option>{% if has_reports or scope == "team" %}<option value="team" {% if scope == "team" %}selected{% endif %}>My direct reports</option>{% endif %}{% if can_view_all %}<option value="all" {% if scope == "all" %}selected{% endif %}>All accessible requests</option>{% endif %}</select></label>
+      {% endif %}
       <label>Request month<input type="month" name="month" value="{{ month }}" class="form-control"></label>
       <label>Status<select name="status" class="form-select"><option value="">All statuses</option>
         <option value="pending" {% if status == "pending" %}selected{% endif %}>Pending</option>
         <option value="approved" {% if status == "approved" %}selected{% endif %}>Approved</option>
         <option value="rejected" {% if status == "rejected" %}selected{% endif %}>Rejected</option></select></label>
+      {% if kind == 'comp-off' %}<label>Verification<select name="verification" class="form-select"><option value="">All verification states</option><option value="pending" {% if verification == 'pending' %}selected{% endif %}>Awaiting verification</option><option value="verified" {% if verification == 'verified' %}selected{% endif %}>Verified</option><option value="returned" {% if verification == 'returned' %}selected{% endif %}>Needs clarification</option></select></label>{% endif %}
       <button class="btn btn-primary">Apply filters</button>
-      <a class="personal-pill" href="{% url 'employee-request-history' kind %}?scope={{ scope }}&amp;status=">Clear filters</a>
+      <a class="personal-pill" href="?status=&amp;verification=">Clear filters</a>
     </form>
     <header><h2>{{ label }}</h2>{% if focused %}<a href="{% url 'employee-request-history' kind %}{% querystring page=None %}">View history</a>{% endif %}</header>
     {% for record in page %}
@@ -34,7 +42,7 @@
         <div><dt>Requested first / last punch</dt><dd>{{ record.new_in_time|time:"H:i"|default:"—" }} / {{ record.new_out_time|time:"H:i"|default:"—" }}</dd></div></dl>
       {% elif kind == 'leave' %}<p>Through {{ record.end_date|date:"j M Y" }} &middot; {{ record.total_days }} day{{ record.total_days|pluralize }}</p>
       {% elif kind == 'comp-off' %}<p>{% if record.to_date %}Through {{ record.to_date|date:"j M Y" }} &middot; {% endif %}{{ record.count|floatformat:"-2" }} day{{ record.count|pluralize }}</p>
-      {% elif scope == "self" %}
+      {% elif scope == "self" or record.can_decide %}
         {% for field, change in record.field_changes.items %}<p><b>{{ change.label|default:field }}</b> &middot; {{ change.old|default_if_none:"—" }} &rarr; {{ change.new|default_if_none:"—" }}</p>{% endfor %}
         {% if record.photo or record.clear_photo %}<p>Profile photo change</p>{% endif %}
         {% for file in record.files.all %}<p>{{ file.get_kind_display }} update</p>{% endfor %}
@@ -49,6 +57,29 @@
       {% endfor %}
       {% if record.reason %}<div><b>Reason</b> {% include 'partials/request_note.html' with text=record.reason %}</div>{% endif %}
       {% if record.rejection_reason or record.decision_note %}<div><b>Review note</b> {% firstof record.rejection_reason record.decision_note as review_note %}{% include 'partials/request_note.html' with text=review_note %}</div>{% endif %}
+      {% if kind == 'comp-off' %}
+        <p><b>Verification:</b> {{ record.get_verification_status_display }}{% if record.verified_by %} &middot; {{ record.verified_by.get_full_name|default:record.verified_by.username }} &middot; {{ record.verified_at|date:"j M Y, H:i" }}{% endif %}</p>
+        {% if record.verification_note %}<div><b>Verification remarks</b> {% include 'partials/request_note.html' with text=record.verification_note %}</div>{% endif %}
+        {% if record.clarification_note %}<div><b>Employee clarification</b> {% include 'partials/request_note.html' with text=record.clarification_note %}</div>{% endif %}
+        <div class="request-attachments"><b>Attachments</b>{% for attachment in record.attachments.all %}<a href="{% url 'download-compoff-attachment' attachment.pk %}" target="_blank">{{ attachment.original_name|default:"Attachment" }}</a>{% empty %}<span class="text-muted">None</span>{% endfor %}</div>
+        {% if record.status == 'Pending' and record.verification_blocked and not verification_mode %}<p class="text-warning">Awaiting department verification. Approval and rejection are available after verification.</p>{% endif %}
+      {% endif %}
+      {% if record.can_verify %}
+      <form method="post" action="{% url 'compoff-verify' record.pk %}" class="request-decision-form">
+        {% csrf_token %}
+        <label for="verify-note-{{ record.pk }}">Verification remarks</label><textarea id="verify-note-{{ record.pk }}" name="remark" class="form-control" rows="2"></textarea>
+        <div class="atlas-actions"><button name="decision" value="verify" class="btn btn-primary">Verify work</button><button name="decision" value="return" class="btn btn-outline-warning">Return for clarification</button></div>
+      </form>
+      {% endif %}
+      {% if record.can_decide and not record.verification_blocked %}
+      <form method="post" action="{% url 'request-decide' kind record.pk %}" class="request-decision-form">
+        {% csrf_token %}
+        {% if kind == 'comp-off' %}<label>Comp-off credit<select name="half_day" class="form-select"><option value="false" {% if not record.is_half_day %}selected{% endif %}>Full day</option>{% if record.from_date == record.to_date %}<option value="true" {% if record.is_half_day %}selected{% endif %}>Half day</option>{% endif %}</select></label>{% endif %}
+        {% if kind == 'correction' %}<label>Attendance decision<select name="status_decision" class="form-select"><option value="">Use requested correction</option><option value="Present">Full day present</option><option value="Half Day">Half day</option><option value="Absent">Absent</option></select></label>{% endif %}
+        <label for="decision-note-{{ record.pk }}">Decision remarks (required for rejection)</label><textarea id="decision-note-{{ record.pk }}" name="remark" class="form-control" rows="2"></textarea>
+        <div class="atlas-actions"><button name="decision" value="approve" class="btn btn-primary">Approve</button><button name="decision" value="reject" class="btn btn-outline-danger">Reject</button>{% if kind == 'profile' %}<a href="{% url 'employee_change_request_detail' record.pk %}">Review full changes and attachments</a>{% endif %}</div>
+      </form>
+      {% endif %}
       </details>
     {% empty %}<p>No matching requests.</p>{% endfor %}
     {% include 'partials/report_pagination.html' %}

@@ -14,7 +14,8 @@ Actions
 view    — can open the page / read the records
 create  — can add new records, but not change existing ones
 edit    — can change (and archive) existing records
-approve — can approve/reject requests
+    approve - can approve/reject requests
+    download - can export/download report data
 
 `create` exists because "add but don't touch what's already there" is a real
 separation of duties: HR onboards employees and drafts salary structures,
@@ -55,7 +56,7 @@ FEATURES = [
     {"key": "attendance_review", "name": "Attendance Monitoring & Review", "category": "Attendance & Scheduling",
      "has_view": True, "has_create": False, "has_edit": True, "has_approve": False, "sort_order": 20},
     {"key": "attendance_register", "name": "Attendance Register", "category": "Attendance & Scheduling",
-     "has_view": True, "has_create": False, "has_edit": True, "has_approve": False, "sort_order": 25},
+     "has_view": True, "has_create": False, "has_edit": True, "has_approve": False, "has_download": True, "sort_order": 25},
     {"key": "shift_roster", "name": "Shift Roster", "category": "Attendance & Scheduling",
      "has_view": True, "has_create": True, "has_edit": True, "has_approve": False, "sort_order": 30},
     {"key": "attendance_corrections", "name": "Attendance Corrections", "category": "Attendance & Scheduling",
@@ -161,6 +162,7 @@ SEED_GRANTS = {
     # Changing a day's status from the register (also allowed by
     # attendance_review:edit, which the Late Attendance Review page uses).
     ("attendance_register", "edit"): _NOT_HR,
+    ("attendance_register", "download"): _NOT_HR,
     ("shift_roster", "view"): _ALL_STAFF,
     ("shift_roster", "edit"): _ALL_STAFF,
     ("shift_roster", "create"): _ALL_STAFF,

@@ -38,14 +38,15 @@ def _load_feature_permissions(user):
 
     granted = set()
     rows = RoleFeaturePermission.objects.filter(role__in=user.groups.all()).values_list(
-        "feature__key", "can_view", "can_create", "can_edit", "can_approve",
-        "feature__has_view", "feature__has_create", "feature__has_edit", "feature__has_approve",
+        "feature__key", "can_view", "can_create", "can_edit", "can_approve", "can_download",
+        "feature__has_view", "feature__has_create", "feature__has_edit", "feature__has_approve", "feature__has_download",
     )
-    for (feature_key, can_view, can_create, can_edit, can_approve,
-         has_view, has_create, has_edit, has_approve) in rows:
+    for (feature_key, can_view, can_create, can_edit, can_approve, can_download,
+         has_view, has_create, has_edit, has_approve, has_download) in rows:
         for action, allowed, used in (
             ("view", can_view, has_view), ("create", can_create, has_create),
             ("edit", can_edit, has_edit), ("approve", can_approve, has_approve),
+            ("download", can_download, has_download),
         ):
             if not allowed:
                 continue

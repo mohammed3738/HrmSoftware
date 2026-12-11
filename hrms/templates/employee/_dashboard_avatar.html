@@ -1,4 +1,15 @@
+{% comment %}
+  Initials behind the photo, so a missing or slow-loading photo still leaves a
+  recognisable tile rather than an empty circle.
+
+  default:"" before first is load-bearing, not defensive noise: first_name and
+  last_name are both null=True, and Django's `first` filter subscripts without
+  catching TypeError, so a single employee with a NULL name 500'd every page
+  that listed them. That hit hardest where the list changes from day to day --
+  this month's birthdays, teammates on leave today -- so the dashboard broke
+  for some people on some days and looked fine the rest of the time.
+{% endcomment %}
 <span class="reporting-avatar dashboard-avatar" aria-hidden="true">
-  <span>{{ person.first_name|first|upper }}{{ person.last_name|first|upper }}</span>
+  <span>{{ person.first_name|default:""|first|upper }}{{ person.last_name|default:""|first|upper }}</span>
   {% if person.photo %}<img src="{{ person.photo.url }}" alt="" loading="lazy" decoding="async">{% endif %}
 </span>

@@ -333,3 +333,63 @@ class EmployeeDashboardTest(TestCase):
         self.assertIn("EDT002", codes)
         self.assertIn("OTH001", codes)
         self.assertIn(absent_colleague.pk, [a.employee.pk for a in resp.context["team_absences_today"]])
+
+
+class NullNameAvatarTest(TestCase):
+    """A NULL first_name or last_name must not take the dashboard down.
+
+    Both fields are null=True, and Django's `first` filter subscripts without
+    catching TypeError -- unlike `slice` and `join`, which fail silently. So
+    `{{ person.last_name|first }}` in the avatar partial raised
+    "TypeError: 'NoneType' object is not subscriptable" from inside render(),
+    returning a 500 with no usable message.
+
+    The avatar is drawn for whoever happens to be on the page that day, so this
+    surfaced as an intermittent outage rather than a broken record: one
+    employee with no surname and a December birthday broke the dashboard for
+    every colleague, but only for the month their birthday fell in.
+    """
+
+    def setUp(self):
+        from .test_role_dashboards import make_employee
+        self.company = Company.objects.create(short_name="NNA", name="Null Name Co")
+        self.user = User.objects.create_user(username="nna_reader", password="pass12345")
+        self.user.groups.add(Group.objects.get(name="Employee"))
+        self.reader = make_employee(self.company, "NNA001", user=self.user, department="IT")
+        self.client = Client()
+        self.client.force_login(self.user, backend="django.contrib.auth.backends.ModelBackend")
+        self.today = timezone.localdate()
+
+    def test_a_colleague_with_no_surname_does_not_break_the_dashboard(self):
+        # Birthday this month, so they land in the celebrations card, which is
+        # where the avatar is drawn for someone other than the reader.
+        from .test_role_dashboards import make_employee
+        # make_employee fixes date_of_birth, so the birthday is set afterwards;
+        # update() also lets last_name be the NULL that Employee.objects.create
+        # would not accept through a blank=True CharField's form handling.
+        birthday_person = make_employee(self.company, "NNA002", first_name="Ramesh", department="IT")
+        Employee.objects.filter(pk=birthday_person.pk).update(
+            last_name=None, date_of_birth=date(1990, self.today.month, 15),
+        )
+        response = self.client.get(reverse("employee-dashboard"))
+        self.assertEqual(response.status_code, 200)
+
+    def test_the_reader_having_no_name_at_all_does_not_break_the_dashboard(self):
+        # The header avatar is the reader's own, so a login with neither name
+        # filled in broke their dashboard every day, not just some days.
+        Employee.objects.filter(pk=self.reader.pk).update(first_name=None, last_name=None)
+        response = self.client.get(reverse("employee-dashboard"))
+        self.assertEqual(response.status_code, 200)
+
+    def test_a_teammate_on_leave_with_no_surname_does_not_break_the_dashboard(self):
+        # team_leave_today is a lazy queryset, iterated during render() rather
+        # than in the view, which is where the production traceback landed.
+        from .test_role_dashboards import make_employee
+        mate = make_employee(self.company, "NNA003", first_name="Suresh", department="IT")
+        Employee.objects.filter(pk=mate.pk).update(last_name=None)
+        LeaveApplication.objects.create(
+            employee=mate, start_date=self.today, end_date=self.today,
+            status="Approved", reason="Away", leave_type="CL",
+        )
+        response = self.client.get(reverse("employee-dashboard"))
+        self.assertEqual(response.status_code, 200)

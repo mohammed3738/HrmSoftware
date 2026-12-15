@@ -66,8 +66,13 @@
         {% for leave in leaves %}
         <details class="leave-history-row"><summary><span><b>{% if show_applicants %}{{ leave.employee.first_name }} {{ leave.employee.last_name }} &middot; {{ leave.employee.employee_code }}{% else %}{{ leave.get_leave_type_display|default:"Leave request" }}{% endif %}</b>
           <small>{{ leave.start_date|date:"j M Y" }}{% if leave.end_date != leave.start_date %} - {{ leave.end_date|date:"j M Y" }}{% endif %} &middot; {{ leave.total_days }} day{{ leave.total_days|pluralize }}{% if leave.is_half_day %} &middot; {{ leave.get_half_day_period_display }}{% endif %}</small></span>
-          <span class="badge bg-label-{% if leave.status == 'Approved' %}success{% elif leave.status == 'Rejected' %}danger{% else %}warning{% endif %}">{{ leave.status }}</span></summary>
-          {% include 'partials/request_people.html' with person=leave.employee %}<p>Applied {{ leave.applied_on|date:"j M Y" }}{% if leave.leave_type %} &middot; {{ leave.get_leave_type_display }}{% endif %}</p><p>{% include 'partials/request_note.html' with text=leave.reason %}</p><button type="button" class="btn btn-outline-primary btn-sm"
+          <span class="badge bg-label-{% if leave.status == 'Approved' %}success{% elif leave.status == 'Rejected' %}danger{% else %}warning{% endif %}">{{ leave.status }}</span>{% if leave.work_handover_to %}<span class="badge bg-label-{% if leave.handover_status == 'accepted' %}success{% elif leave.handover_status == 'declined' %}danger{% else %}secondary{% endif %}" title="Work handover to {{ leave.work_handover_to.first_name }} {{ leave.work_handover_to.last_name }}">Cover {{ leave.get_handover_status_display|lower }}</span>{% endif %}</summary>
+          {% include 'partials/request_people.html' with person=leave.employee %}<p>Applied {{ leave.applied_on|date:"j M Y" }}{% if leave.leave_type %} &middot; {{ leave.get_leave_type_display }}{% endif %}</p>{% if leave.work_handover_to %}<p>Work handover to <b>{{ leave.work_handover_to.first_name }} {{ leave.work_handover_to.last_name }}</b> &middot;
+          {% comment %}The cover is asked for as soon as the leave is applied for, so
+          whoever approves it can see here whether it is in place before deciding.{% endcomment %}
+          {% if leave.handover_status == "accepted" %}<span class="text-success">accepted{% if leave.handover_accepted_at %} on {{ leave.handover_accepted_at|date:"j M Y" }}{% endif %}</span>
+          {% elif leave.handover_status == "declined" %}<span class="text-danger">declined{% if leave.handover_accepted_at %} on {{ leave.handover_accepted_at|date:"j M Y" }}{% endif %}</span>
+          {% else %}<span class="text-warning">awaiting their answer</span>{% endif %}</p>{% endif %}<p>{% include 'partials/request_note.html' with text=leave.reason %}</p><button type="button" class="btn btn-outline-primary btn-sm"
                                     onclick="openLeaveView(this)"
                                     data-employee="{{ leave.employee.first_name }} {{ leave.employee.last_name }}{% if leave.employee.employee_code %} ({{ leave.employee.employee_code }}){% endif %}"
                                     data-type="{{ leave.get_leave_type_display|default:'—' }}"
@@ -76,7 +81,7 @@
                                     data-days="{{ leave.total_days }}"
                                     data-half-day="{% if leave.is_half_day %}{{ leave.get_half_day_period_display }}{% endif %}"
                                     data-calendar-days="{{ leave.calendar_days }}"
-                                    data-handover="{% if leave.work_handover_to %}{{ leave.work_handover_to.first_name }} {{ leave.work_handover_to.last_name }}{% else %}Not assigned{% endif %}"
+                                    data-handover="{% if leave.work_handover_to %}{{ leave.work_handover_to.first_name }} {{ leave.work_handover_to.last_name }} ({{ leave.get_handover_status_display|lower }}){% else %}Not assigned{% endif %}"
                                     data-status="{{ leave.status }}"
                                     data-applied="{{ leave.applied_on|date:'d M Y, H:i' }}"
                                     data-reason="{{ leave.reason }}">

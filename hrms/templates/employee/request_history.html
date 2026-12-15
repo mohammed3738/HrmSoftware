@@ -41,6 +41,13 @@
         <dl class="request-times"><div><dt>Original first / last punch</dt><dd>{{ record.old_in_time|time:"H:i"|default:"—" }} / {{ record.old_out_time|time:"H:i"|default:"—" }}</dd></div>
         <div><dt>Requested first / last punch</dt><dd>{{ record.new_in_time|time:"H:i"|default:"—" }} / {{ record.new_out_time|time:"H:i"|default:"—" }}</dd></div></dl>
       {% elif kind == 'leave' %}<p>Through {{ record.end_date|date:"j M Y" }} &middot; {{ record.total_days }} day{{ record.total_days|pluralize }}</p>
+        {% comment %}Whether the cover is in place, shown to whoever is about to
+        approve: the handover is answered while the leave is still pending, so
+        this is known at decision time rather than after it.{% endcomment %}
+        {% if record.work_handover_to %}<p>Work handover to <b>{% include "employee/_request_person_name.html" with person=record.work_handover_to only %}</b> &middot;
+          {% if record.handover_status == "accepted" %}<span class="text-success">accepted{% if record.handover_accepted_at %} on {{ record.handover_accepted_at|date:"j M Y" }}{% endif %}</span>
+          {% elif record.handover_status == "declined" %}<span class="text-danger">declined{% if record.handover_accepted_at %} on {{ record.handover_accepted_at|date:"j M Y" }}{% endif %} &mdash; this does not block the leave; decide as you see fit</span>
+          {% else %}<span class="text-warning">awaiting their answer</span>{% endif %}</p>{% endif %}
       {% elif kind == 'comp-off' %}<p>{% if record.to_date %}Through {{ record.to_date|date:"j M Y" }} &middot; {% endif %}{{ record.count|floatformat:"-2" }} day{{ record.count|pluralize }}</p>
       {% elif scope == "self" or record.can_decide %}
         {% for field, change in record.field_changes.items %}<p><b>{{ change.label|default:field }}</b> &middot; {{ change.old|default_if_none:"—" }} &rarr; {{ change.new|default_if_none:"—" }}</p>{% endfor %}

@@ -143,20 +143,45 @@
     {% if handover_leaves %}
     <section class="personal-card bento-full work-handover-card" id="work-handover-card">
       <header><h2><i class="ri-share-forward-line" aria-hidden="true"></i> Work handover</h2><span class="badge bg-label-info">{{ handover_leaves|length }} assignment{{ handover_leaves|length|pluralize }}</span></header>
-      <p class="text-muted">Leave handovers assigned to you remain here until the employee's leave ends.</p>
+      {% comment %}
+        A handover appears the moment the leave is applied for, not once it is
+        approved: the approver needs to know whether cover is in place before
+        deciding, and nobody should find out they are covering afterwards.
+        So the leave's own status is shown on every row -- "answer this for a
+        leave that is still pending" only makes sense if you can see that it
+        is pending. See website/services/handover.py.
+      {% endcomment %}
+      <p class="text-muted">Say whether you can cover the work. Your answer goes to whoever approves the leave; it does not decide the leave itself.</p>
       <div class="work-handover-list">
         {% for handover in handover_leaves %}
         <div class="work-handover-item">
           <div>
             <strong>{{ handover.employee.first_name }} {{ handover.employee.last_name }}</strong>
             <small>On leave from {{ handover.start_date|date:"j M Y" }} to {{ handover.end_date|date:"j M Y" }}{% if handover.is_half_day %} &middot; {{ handover.get_half_day_period_display }}{% endif %}</small>
-            {% if handover.handover_status == "accepted" %}<small class="text-success">Handover accepted{% if handover.handover_accepted_at %} on {{ handover.handover_accepted_at|date:"j M Y" }}{% endif %}</small>{% else %}<small class="text-warning">Acceptance required before taking over the work</small>{% endif %}
+            <small>
+              Leave
+              {% if handover.status == "Approved" %}<span class="text-success">approved</span>
+              {% else %}<span class="text-warning">awaiting approval</span>{% endif %}
+              {% if handover.handover_status == "accepted" %}
+                &middot; <span class="text-success">you accepted{% if handover.handover_accepted_at %} on {{ handover.handover_accepted_at|date:"j M Y" }}{% endif %}</span>
+              {% elif handover.handover_status == "declined" %}
+                &middot; <span class="text-danger">you declined{% if handover.handover_accepted_at %} on {{ handover.handover_accepted_at|date:"j M Y" }}{% endif %}</span>
+              {% else %}
+                &middot; <span class="text-warning">waiting for your answer</span>
+              {% endif %}
+            </small>
           </div>
           {% if handover.handover_status == "pending" %}
-          <form method="post" action="{% url 'accept-leave-handover' handover.pk %}">
-            {% csrf_token %}<button type="submit" class="btn btn-primary btn-sm">Accept handover</button>
-          </form>
-          {% else %}<span class="badge bg-label-success">Accepted</span>{% endif %}
+          <div class="atlas-actions">
+            <form method="post" action="{% url 'accept-leave-handover' handover.pk %}">
+              {% csrf_token %}<button type="submit" class="btn btn-primary btn-sm">I can cover</button>
+            </form>
+            <form method="post" action="{% url 'decline-leave-handover' handover.pk %}">
+              {% csrf_token %}<button type="submit" class="btn btn-outline-danger btn-sm">I cannot</button>
+            </form>
+          </div>
+          {% elif handover.handover_status == "accepted" %}<span class="badge bg-label-success">Accepted</span>
+          {% else %}<span class="badge bg-label-danger">Declined</span>{% endif %}
         </div>
         {% endfor %}
       </div>

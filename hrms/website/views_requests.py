@@ -107,7 +107,13 @@ def history(request, kind, pk=None, approval_mode=False, verification_mode=False
                 records = records.filter(from_date__lte=last).filter(Q(to_date__gte=first) | Q(to_date__isnull=True, from_date__gte=first))
             else:
                 records = records.filter(**{("requested_at__date" if key == "profile" else day) + "__range": (first, last)})
-        return records.select_related(person_field + "__reporting_person", person_field + "__manager").order_by("-" + day, "-pk")
+        related = [person_field + "__reporting_person", person_field + "__manager"]
+        if key == "leave":
+            # The row shows who is covering and whether they agreed, so the
+            # handover person is fetched with the page rather than one query
+            # per row.
+            related.append("work_handover_to")
+        return records.select_related(*related).order_by("-" + day, "-pk")
 
     export = request.GET.get("export")
     if export in {"filtered", "all"}:

@@ -14,7 +14,9 @@
       <p>{% if employee.designation %}{{ employee.designation }}{% endif %}{% if employee.department %} · {{ employee.department }}{% endif %}{% if employee.company %} · {{ employee.company }}{% endif %}</p>
       <span class="text-muted small">{{ employee.employee_code }}{% if employee.date_of_joining %} · Joined {{ employee.date_of_joining|date:"j M Y" }}{% endif %}</span>
     </div>
-    <div class="atlas-actions">{% if employee.user_id == request.user.id %}<a href="{% url 'my_details_edit' %}" class="personal-pill">Edit my details</a>{% endif %}{% if employee.status == "Active" or employee.pk == request.user.employee_profile.pk %}<a class="personal-pill" href="{% url 'org-chart' %}?employee={{ employee.pk }}">View org chart</a>{% endif %}
+    <div class="atlas-actions">{% if employee.user_id == request.user.id %}<a href="{% url 'my_details_edit' %}" class="personal-pill">Edit my details</a>{% endif %}{% if employee.status == "Active" or employee.pk == request.user.employee_profile.pk %}<a class="personal-pill" href="{% url 'org-chart' %}?employee={{ employee.pk }}">View org chart</a>{% endif %}{% comment %}Straight to this person's leave record. The page re-checks who
+    may read whose, so an unauthorised reader gets a 404 rather than the row --
+    the link is shown to everyone because everyone may read their own.{% endcomment %}<a class="personal-pill" href="{% url 'leave-history' %}?employee={{ employee.pk }}">Leave history</a>
     {% if request.user|has_feature:"employee_records:edit" %}
     <a class="btn btn-outline-primary" href="{% url 'employee_edit' employee.id %}">Edit employee</a>
     {% endif %}

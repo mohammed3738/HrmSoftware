@@ -5,6 +5,8 @@ from website import views
 from website import views_biometric
 from website import views_field_duty
 from website import navigation, views_org
+from website import views_admin_password
+from website import views_leave_history
 from website import views_password_reset
 from website import views_requests
 from website import views_push
@@ -81,6 +83,11 @@ urlpatterns = [
     path("create-user/", views.create_user_view, name="create-user"),
     path("logout/", views.logout_view, name="logout"),
     path("change-password/", views.change_password, name="change-password"),
+
+    # Super Admin setting someone's password directly, for when the emailed
+    # Forgot Password link below never arrives -- see views_admin_password.
+    path("settings/reset-user-password/", views_admin_password.admin_password_reset,
+         name="admin-password-reset"),
 
     # Forgot Password, linked from the login page. Django's own four-step
     # flow, subclassed in views_password_reset to clear
@@ -205,6 +212,9 @@ urlpatterns = [
 
     path("leave-credit-policy/", views.leave_credit_policy_view, name="leave_credit_policy"),
     path("leave-apply/", views.leave_apply_view, name="leave_apply"),
+    # One employee's leave record by financial year -- the past, which the
+    # request queues above do not show. See views_leave_history.
+    path("leave-history/", views_leave_history.leave_history_view, name="leave-history"),
     path("approve-leave/<int:leave_id>/", views.approve_leave, name="approve_leave"),
     path("reject-leave/<int:leave_id>/", views.reject_leave, name="reject_leave"),
     path("bulk-approve-leave/", views.bulk_approve_leave, name="bulk_approve_leave"),
@@ -277,6 +287,8 @@ urlpatterns = [
     path('comp-off/<int:compoff_id>/clarification/', views.submit_compoff_clarification, name='submit-compoff-clarification'),
     path('comp-off/attachment/<int:attachment_id>/', views.download_compoff_attachment, name='download-compoff-attachment'),
     path('leave-handover/<int:leave_id>/accept/', views.accept_leave_handover, name='accept-leave-handover'),
+    path('leave-handover/<int:leave_id>/decline/', views.decline_leave_handover,
+         name='decline-leave-handover'),
     path('departments/', views.department_list, name='department-list'),
     path('departments/save/', views.save_department, name='department-create'),
     path('departments/<int:department_id>/save/', views.save_department, name='department-edit'),

@@ -1,0 +1,212 @@
+{% extends "base2.html" %}
+{% block title %}Leave history{% endblock %}
+
+{% comment %}
+  One employee's leave record, by financial year. See
+  website/views_leave_history.py for who may read whose, and
+  website/services/leave_history.py for why the year runs on
+  financial_year_start_month rather than January.
+
+  Two things on the page, and the order is deliberate: the year-by-year
+  totals first, because "how much leave has this person taken" is the
+  question that brought the reader here, then the individual applications
+  for whichever year is selected, which answers "when".
+{% endcomment %}
+
+{% block body %}
+<div class="container-xxl container-p-y atlas-personal">
+
+  <header class="personal-heading">
+    <h1>Leave history</h1>
+    <p class="text-muted mb-0">
+      Every leave an employee has applied for, with the days taken in each
+      financial year.
+    </p>
+  </header>
+
+  <form method="get" class="personal-card mb-4">
+    <div class="row g-3 align-items-end">
+      <div class="col-md-6">
+        <label for="leave-history-employee" class="form-label">Employee</label>
+        <select id="leave-history-employee" name="employee" class="form-select">
+          <option value="">Select an employee</option>
+          {% for person in people %}
+          <option value="{{ person.pk }}" {% if employee and person.pk == employee.pk %}selected{% endif %}>
+            {{ person.first_name }} {{ person.last_name }}{% if person.employee_code %} ({{ person.employee_code }}){% endif %}{% if person.department %} &middot; {{ person.department }}{% endif %}
+          </option>
+          {% endfor %}
+        </select>
+      </div>
+      {% if employee %}
+      <div class="col-md-4">
+        <label for="leave-history-year" class="form-label">Financial year</label>
+        <select id="leave-history-year" name="year" class="form-select">
+          {% for row in years %}
+          <option value="{{ row.year }}" {% if selected_year == row.year %}selected{% endif %}>
+            {{ row.label }}{% if row.year == current_year %} (current){% endif %}
+          </option>
+          {% endfor %}
+          <option value="all" {% if not selected_year %}selected{% endif %}>All years</option>
+        </select>
+      </div>
+      {% endif %}
+      <div class="col-md-auto">
+        <button class="btn btn-primary">Show</button>
+      </div>
+    </div>
+  </form>
+
+  {% if not employee %}
+    <div class="personal-card">
+      <p class="text-muted mb-0">
+        {% if people %}Choose an employee above to see their leave record.
+        {% else %}You don't have access to anyone's leave record.{% endif %}
+      </p>
+    </div>
+  {% else %}
+
+  <section class="personal-card mb-4">
+    <header><h2 class="h5 mb-0">
+      {{ employee.first_name }} {{ employee.last_name }}
+      {% if employee.employee_code %}<span class="text-muted fs-6">({{ employee.employee_code }})</span>{% endif %}
+    </h2></header>
+    <p class="text-muted small">
+      {% if employee.designation %}{{ employee.designation }}{% endif %}
+      {% if employee.department %} &middot; {{ employee.department }}{% endif %}
+      {% if employee.company %} &middot; {{ employee.company.short_name|default:employee.company.name }}{% endif %}
+      &middot; joined {{ employee.date_of_joining|date:"j M Y"|default:"date not recorded" }}
+    </p>
+
+    {% if summary %}
+    {% comment %}
+      Days, not applications: one application can be ten days and another
+      half of one, so a count of applications answers nothing on its own.
+    {% endcomment %}
+    <div class="row g-3">
+      <div class="col-6 col-lg-3">
+        <div class="border rounded p-3 h-100">
+          <div class="text-muted small">Leave taken</div>
+          <div class="fs-3 fw-semibold">{{ summary.approved|floatformat:"-2" }}</div>
+          <div class="text-muted small">day{{ summary.approved|pluralize }} approved in {{ summary.label }}</div>
+        </div>
+      </div>
+      <div class="col-6 col-lg-3">
+        <div class="border rounded p-3 h-100">
+          <div class="text-muted small">Awaiting approval</div>
+          <div class="fs-3 fw-semibold">{{ summary.pending|floatformat:"-2" }}</div>
+          <div class="text-muted small">day{{ summary.pending|pluralize }} still pending</div>
+        </div>
+      </div>
+      <div class="col-6 col-lg-3">
+        <div class="border rounded p-3 h-100">
+          <div class="text-muted small">Leave without pay</div>
+          <div class="fs-3 fw-semibold">{{ summary.lwp|floatformat:"-2" }}</div>
+          <div class="text-muted small">of the approved days</div>
+        </div>
+      </div>
+      <div class="col-6 col-lg-3">
+        <div class="border rounded p-3 h-100">
+          <div class="text-muted small">Applications</div>
+          <div class="fs-3 fw-semibold">{{ summary.applications }}</div>
+          <div class="text-muted small">{{ summary.rejected }} rejected</div>
+        </div>
+      </div>
+    </div>
+    {% endif %}
+  </section>
+
+  <section class="personal-card mb-4">
+    <header><h2 class="h5 mb-3">Year by year</h2></header>
+    <div class="table-responsive">
+      <table class="table align-middle mb-0">
+        <thead>
+          <tr>
+            <th scope="col">Financial year</th>
+            <th scope="col" class="text-end">Days taken</th>
+            <th scope="col" class="text-end">Pending</th>
+            <th scope="col" class="text-end">Without pay</th>
+            <th scope="col" class="text-end">Applications</th>
+            <th scope="col" class="text-end">Rejected</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for row in years %}
+          <tr{% if selected_year == row.year %} class="table-active"{% endif %}>
+            <th scope="row" class="fw-normal">
+              <a href="{% querystring year=row.year page=None %}">{{ row.label }}</a>
+              <span class="d-block text-muted small">{{ row.first|date:"j M Y" }} &ndash; {{ row.last|date:"j M Y" }}</span>
+            </th>
+            <td class="text-end fw-semibold">{{ row.approved|floatformat:"-2" }}</td>
+            <td class="text-end">{% if row.pending %}{{ row.pending|floatformat:"-2" }}{% else %}<span class="text-muted">&mdash;</span>{% endif %}</td>
+            <td class="text-end">{% if row.lwp %}{{ row.lwp|floatformat:"-2" }}{% else %}<span class="text-muted">&mdash;</span>{% endif %}</td>
+            <td class="text-end">{{ row.applications }}</td>
+            <td class="text-end">{% if row.rejected %}{{ row.rejected }}{% else %}<span class="text-muted">&mdash;</span>{% endif %}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <p class="form-text small text-muted mb-0 mt-2">
+      {% comment %}
+        Said plainly because it is the single most common misreading of a
+        leave total: a Friday-to-Monday leave is two days here, not four.
+      {% endcomment %}
+      Days are working days &mdash; weekly offs and holidays inside a leave are
+      not counted, the same as the leave balance. A leave crossing a year end
+      has its days counted in the year each one falls in.
+    </p>
+  </section>
+
+  <section class="personal-card">
+    <header><h2 class="h5 mb-0">
+      {% if period %}Leave in {{ period.label }}
+        <span class="text-muted fs-6">({{ period.first|date:"j M Y" }} &ndash; {{ period.last|date:"j M Y" }})</span>
+      {% else %}All leave on record
+        <span class="text-muted fs-6">({{ total_applications }} application{{ total_applications|pluralize }})</span>
+      {% endif %}
+    </h2></header>
+
+    {% for leave in page %}
+    <details class="leave-history-row">
+      <summary>
+        <span>
+          <b>{{ leave.start_date|date:"j M Y" }}{% if leave.end_date != leave.start_date %} &ndash; {{ leave.end_date|date:"j M Y" }}{% endif %}</b>
+          <small>
+            {{ leave.days|floatformat:"-2" }} day{{ leave.days|pluralize }}
+            {% if leave.is_half_day %} &middot; {{ leave.get_half_day_period_display }}{% endif %}
+            {% if leave.leave_type %} &middot; {{ leave.get_leave_type_display }}{% endif %}
+            &middot; applied {{ leave.applied_on|date:"j M Y" }}
+          </small>
+        </span>
+        <span class="badge bg-label-{% if leave.status == 'Approved' %}success{% elif leave.status == 'Rejected' %}danger{% else %}warning{% endif %}">{{ leave.status }}</span>
+      </summary>
+      <p>{% include 'partials/request_note.html' with text=leave.reason %}</p>
+      {% if leave.work_handover_to %}
+      <p>Work handover to <b>{{ leave.work_handover_to.first_name }} {{ leave.work_handover_to.last_name }}</b> &middot;
+        {% if leave.handover_status == "accepted" %}<span class="text-success">accepted</span>
+        {% elif leave.handover_status == "declined" %}<span class="text-danger">declined</span>
+        {% else %}<span class="text-warning">awaiting their answer</span>{% endif %}</p>
+      {% endif %}
+      {% if leave.status == 'Rejected' and leave.rejection_reason %}
+      <p class="text-danger">Rejected: {{ leave.rejection_reason }}</p>
+      {% endif %}
+    </details>
+    {% empty %}
+    <p class="text-muted mb-0">
+      {% if period %}No leave applied for in {{ period.label }}.
+      {% else %}No leave on record.{% endif %}
+    </p>
+    {% endfor %}
+
+    {% if page.has_other_pages %}
+    <nav class="atlas-pagination" aria-label="Leave history pages">
+      <span>Page {{ page.number }} of {{ page.paginator.num_pages }}</span>
+      {% if page.has_previous %}<a href="{% querystring page=page.previous_page_number %}">Previous</a>{% endif %}
+      {% if page.has_next %}<a href="{% querystring page=page.next_page_number %}">Next</a>{% endif %}
+    </nav>
+    {% endif %}
+  </section>
+
+  {% endif %}
+</div>
+{% endblock %}

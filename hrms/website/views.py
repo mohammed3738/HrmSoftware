@@ -4904,11 +4904,11 @@ def employee_dashboard(request):
     clarification_requests = CompOffRequest.objects.filter(
         employee=employee, status="Pending", verification_status="returned",
     ).order_by("-pk")
-    handover_leaves = list(
-        LeaveApplication.objects.filter(
-            work_handover_to=employee, status="Approved", end_date__gte=today,
-        ).select_related("employee", "handover_accepted_by").order_by("start_date", "pk")
-    )
+    # Everything waiting on them plus whatever they already answered that is
+    # still running -- not just approved leaves, which is what this used to
+    # show and why the handover was always asked for too late.
+    from .services.handover import visible_for as _handovers_visible_for
+    handover_leaves = list(_handovers_visible_for(employee, today))
     department_ids = set(department_member_ids(employee).values_list("pk", flat=True))
     department_today = [row for row in company_today if row.employee.pk in department_ids]
     for row in department_today:
@@ -8092,25 +8092,56 @@ def leave_apply_view(request):
     })
 
 
-@login_required
-@require_http_methods(["POST"])
-def accept_leave_handover(request, leave_id):
+def _respond_leave_handover(request, leave_id, decision):
+    """Accept or decline a work handover named on someone's leave.
+
+    Not a route itself -- accept_leave_handover and decline_leave_handover
+    below are, and they carry the decorators. Two URLs rather than one taking
+    the decision as a parameter, so a template can post to a plain action with
+    no hidden field and the two can never be confused in a log.
+
+    No `status` filter on the lookup any more: the handover is answered while
+    the leave is still Pending, which is the point -- the approver needs to
+    know whether cover is in place before they decide, and the colleague
+    should not learn they are covering only after the fact. See
+    website/services/handover.py.
+    """
+    from .services.handover import HandoverError, respond
+
     employee = getattr(request.user, "employee_profile", None)
     if employee is None:
         raise PermissionDenied
     leave = get_object_or_404(
         LeaveApplication.objects.select_related("employee"),
-        pk=leave_id, work_handover_to=employee, status="Approved",
+        pk=leave_id, work_handover_to=employee,
     )
-    if leave.handover_status != "pending":
-        messages.info(request, "This handover has already been responded to.")
+    try:
+        respond(leave, decision, request.user)
+    except HandoverError as exc:
+        messages.info(request, str(exc))
         return redirect("employee-dashboard")
-    leave.handover_status = "accepted"
-    leave.handover_accepted_at = timezone.now()
-    leave.handover_accepted_by = request.user
-    leave.save(update_fields=["handover_status", "handover_accepted_at", "handover_accepted_by"])
-    messages.success(request, f"You accepted the work handover for {leave.employee}.")
+
+    if decision == "accept":
+        messages.success(request, f"You accepted the work handover for {leave.employee}.")
+    else:
+        messages.success(
+            request,
+            f"You declined the work handover for {leave.employee}. "
+            f"Their approver can see this and will still decide the leave.",
+        )
     return redirect("employee-dashboard")
+
+
+@login_required
+@require_POST
+def accept_leave_handover(request, leave_id):
+    return _respond_leave_handover(request, leave_id, "accept")
+
+
+@login_required
+@require_POST
+def decline_leave_handover(request, leave_id):
+    return _respond_leave_handover(request, leave_id, "decline")
 
 
 def _approve_leave_item(leave, actor=None, remark=""):

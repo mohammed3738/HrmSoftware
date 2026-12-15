@@ -67,6 +67,9 @@ def navigation(request):
             page("Biometric Sync", "biometric-sync", can("attendance_data:edit"))),
         section("leave", "Leave",
             page("Apply for leave", "leave_apply"), page("Leave Balance", "leave_balance", children=("leave_balance_report",)),
+            # Everyone sees it: with no reportees and no leave_management
+            # grant it shows only your own record, which is worth having.
+            page("Leave history", "leave-history"),
             page("Comp-off requests", "employee-request-history", args=["comp-off"], children=("employee-request-record",)),
             page("Comp-off verification", "compoff-verification", verifier),
             page("Holiday calendar", "holiday-calendar", children=("holiday-dashboard", "earned-leaves")),
@@ -87,6 +90,8 @@ def navigation(request):
             page("Company settings", "company-settings-hub", can("company_settings:view") and not is_employee_role(user), children=("settings-page",)),
             page("Roles & Permissions", "roles-permissions-hub", in_group(user, "Super Admin,Admin") and not is_employee_role(user)),
             page("Create user account", "create-user", can("user_accounts:edit")),
+            page("Reset a user's password", "admin-password-reset",
+                 in_group(user, "Super Admin") and not is_employee_role(user)),
             page("Audit Log", "audit-log", can("audit_log:view"))),
     ]
     sections = [group for group in sections if group["pages"]]
@@ -169,12 +174,13 @@ PAGE_ICONS = {
     "attendance": "file-list-2", "attendance_correction_requests_list": "edit-box", "field-duty-log": "route",
     "shift_roster_list": "calendar-schedule", "attendance-register": "book-open", "late_attendance_review": "alarm",
     "upload_attendance": "upload-cloud", "biometric-sync": "fingerprint", "leave_apply": "flight-takeoff",
-    "leave_balance": "scales-3", "comp_off_requests_list": "exchange", "holiday-calendar": "calendar-event",
+    "leave_balance": "scales-3", "leave-history": "history", "comp_off_requests_list": "exchange", "holiday-calendar": "calendar-event",
     "leave_credit_policy": "file-list-3", "salary-slips": "bill", "payroll-run-list": "calculator",
     "advances-list": "wallet-3", "create-salary": "stack", "salary_increment": "line-chart",
     "salary_history": "history", "create-company": "building", "create-branch": "building-2",
     "department-list": "git-branch", "announcements-hub": "megaphone", "company-settings-hub": "settings-3",
     "roles-permissions-hub": "shield-keyhole", "create-user": "user-add", "audit-log": "file-search",
+    "admin-password-reset": "lock-password",
 }
 
 

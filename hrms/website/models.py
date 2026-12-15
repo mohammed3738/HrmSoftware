@@ -604,6 +604,10 @@ class LeaveApplication(models.Model):
     )
     HANDOVER_STATUSES = [("pending", "Pending"), ("accepted", "Accepted"), ("declined", "Declined")]
     handover_status = models.CharField(max_length=10, choices=HANDOVER_STATUSES, default="pending")
+    # These two record whichever answer the handover person gave, a decline
+    # included -- the names date from when accepting was the only option.
+    # Declining does not decide the leave: the approver sees the answer and
+    # still makes the call (see website/services/handover.py).
     handover_accepted_at = models.DateTimeField(null=True, blank=True)
     handover_accepted_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
@@ -2962,6 +2966,7 @@ class AuditLog(models.Model):
         CORRECTION_APPROVED = "correction_approved", "Attendance correction approved"
         CORRECTION_REJECTED = "correction_rejected", "Attendance correction rejected"
         USER_ACCOUNT_CREATED = "user_account_created", "User account created"
+        USER_PASSWORD_RESET = "user_password_reset", "Login password reset by an administrator"
         RECORD_CREATED = "record_created", "Record created"
         RECORD_UPDATED = "record_updated", "Record updated"
         RECORD_ARCHIVED = "record_archived", "Record archived"

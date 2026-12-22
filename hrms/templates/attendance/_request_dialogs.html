@@ -76,13 +76,27 @@
       <input type="hidden" id="comp_off_employee_id" name="employee_id" />
       {% include "attendance/_compoff_policy.html" %}
 
+      {% comment %}
+        `min` stops an out-of-window date being picked at all. It is a
+        convenience, not the rule -- the server checks every submission
+        (services/request_window.py), because a min attribute is one
+        keystroke away in dev tools. Absent when the company sets no
+        deadline, and absent for HR and Admin, who are not bound by it.
+      {% endcomment %}
+      {% if window_from %}
+      <p class="text-muted small mb-2">
+        A comp-off has to be raised within {{ window_days }} day{{ window_days|pluralize }} of the day worked,
+        so the earliest you can claim now is {{ window_from|date:"j M Y" }}.
+      </p>
+      {% endif %}
+
       <div class="form-group compoff-date-row">
-        <div class="compoff-field"><label for="comp_off_from_date">From date</label><input type="date" id="comp_off_from_date" name="from_date" required /></div>
+        <div class="compoff-field"><label for="comp_off_from_date">From date</label><input type="date" id="comp_off_from_date" name="from_date"{% if window_from %} min="{{ window_from|date:'Y-m-d' }}"{% endif %} required /></div>
         <div class="compoff-field"><label for="comp_off_start_time">Start time</label><input type="time" id="comp_off_start_time" name="start_time" lang="en-US" step="60" required /></div>
       </div>
 
       <div class="form-group compoff-date-row">
-        <div class="compoff-field"><label for="comp_off_to_date">To date</label><input type="date" id="comp_off_to_date" name="to_date" required /></div>
+        <div class="compoff-field"><label for="comp_off_to_date">To date</label><input type="date" id="comp_off_to_date" name="to_date"{% if window_from %} min="{{ window_from|date:'Y-m-d' }}"{% endif %} required /></div>
         <div class="compoff-field"><label for="comp_off_end_time">End time</label><input type="time" id="comp_off_end_time" name="end_time" lang="en-US" step="60" required /></div>
       </div>
 

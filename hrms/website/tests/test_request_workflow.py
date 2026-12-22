@@ -8,7 +8,7 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.urls import reverse
 from django.utils import timezone
 
-from website.models import Company, Department, CompOffRequest, LeaveApplication
+from website.models import Company, Department, CompOffRequest, LeaveApplication, PayrollSettings
 from website.models import CompOffRequestAttachment
 from .test_reporting_line import make_employee
 
@@ -17,6 +17,10 @@ class RequestWorkflowTest(TestCase):
     @classmethod
     def setUpTestData(cls):
         cls.company = Company.objects.create(name="Workflow Co")
+        # No raising deadline: the fixtures below use fixed June dates and
+        # these tests are about the verify/approve/reject workflow, not
+        # about how late a request was filed. See test_request_window.py.
+        PayrollSettings.objects.create(company=cls.company, request_window_days=None)
         cls.admin = User.objects.create_superuser("workflow_admin", "admin@example.com", "pass")
         cls.people = []
         for code in ("lead", "verifier", "member", "outsider"):

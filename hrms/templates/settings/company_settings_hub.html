@@ -125,6 +125,17 @@
                          value="{{ payroll_settings.grace_period_minutes }}">
                 </div>
 
+                <div class="col-md-3">
+                  <label class="form-label" for="hub_request_window">Correction / comp-off window (days)</label>
+                  <input class="form-control" type="number" min="1" name="request_window_days" id="hub_request_window"
+                         value="{{ payroll_settings.request_window_days|default_if_none:'' }}">
+                  <div class="form-text">
+                    Days after the date itself that an employee may still raise an
+                    attendance correction or comp-off for it. 10 means a 4 Apr query
+                    closes on 14 Apr. Empty = no deadline. HR and Admin are not bound by it.
+                  </div>
+                </div>
+
                 <!-- ── Attendance status rules ─────────────────────────── -->
                 <div class="col-12 mt-3">
                   <h6 class="text-muted text-uppercase fw-semibold mb-1" style="font-size:.7rem;letter-spacing:.08em;">

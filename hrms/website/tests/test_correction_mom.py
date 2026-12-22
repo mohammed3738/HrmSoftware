@@ -40,7 +40,11 @@ class CorrectionMomTest(TestCase):
         self.company = Company.objects.create(
             short_name="MOM", name="MoM Co", phone="1", email="mom@test.com", address="Addr",
         )
-        PayrollSettings.objects.create(company=self.company)
+        # No raising deadline: WORK_DAY is a fixed Monday because the
+        # duration maths depends on the weekday, and these tests are about
+        # what a Minutes of Meeting stores, not about how late it was filed.
+        # The window itself is covered in test_request_window.py.
+        PayrollSettings.objects.create(company=self.company, request_window_days=None)
 
         self.user = User.objects.create_user(username="mom_emp", password="pass12345")
         self.user.groups.add(Group.objects.get(name="Employee"))

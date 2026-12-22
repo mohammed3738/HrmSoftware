@@ -1011,6 +1011,29 @@ class PayrollSettings(models.Model):
         help_text="If unchecked, late marks will never deduct from leave balance / cause LWP, regardless of count."
     )
 
+    # How long after the day in question an employee may still raise an
+    # attendance correction or a comp-off for it. Counted from the date of
+    # the attendance (or the last day worked, for a comp-off) and inclusive,
+    # so 10 days means a 4 April query can be raised up to and including
+    # 14 April.
+    #
+    # The migration that adds this writes 10 into every existing company,
+    # so the deadline is live as soon as it is applied. Clearing the field
+    # turns it off again for that one company.
+    #
+    # This is a deadline for employees, not an immutability rule: HR and
+    # Admin raising on somebody's behalf are not bound by it, because a
+    # genuine dispute can surface late and needs a route in. The payroll
+    # lock is the rule that binds everyone (website/utils/payroll_lock.py).
+    request_window_days = models.PositiveIntegerField(
+        null=True, blank=True, default=10,
+        validators=[MinValueValidator(1)],
+        verbose_name="Correction / comp-off window (days)",
+        help_text="Days after the date itself that an employee may still raise an "
+                  "attendance correction or comp-off for it. 10 means a 4 Apr query "
+                  "closes on 14 Apr. Leave empty for no deadline.",
+    )
+
     # ── Attendance status thresholds ──────────────────────────────────
     # How many hours worked earns which status. These used to be hardcoded
     # in Attendance.calculate_status() as a 9-hour day with 70% / 50%

@@ -1632,6 +1632,19 @@ def attendance_list(request):
     }
     if too_many_rows:
         context["attendance_records"] = []
+
+    # The raising deadline, for the comp-off dialog's date pickers. This
+    # list spans whoever the viewer may see, so the window is read from
+    # their own company; somebody raising for others is exempt anyway and
+    # gets no limit. The server-side check is what actually decides.
+    from .services.request_window import earliest_open_date, window_days as _window_days
+    own_company = getattr(getattr(user, "employee_profile", None), "company", None)
+    if context["raise_correction_for_others"] and context["raise_compoff_for_others"]:
+        context["window_from"] = None
+        context["window_days"] = None
+    else:
+        context["window_from"] = earliest_open_date(own_company)
+        context["window_days"] = _window_days(own_company)
     return render(request, "attendance/today.html", context)
 
 ATTENDANCE_LIST_MAX_ROWS = 15000
@@ -2261,8 +2274,19 @@ def employee_attendance_detail(request, employee_id):
     }
     own = getattr(request.user, "employee_profile", None)
     is_own = own is not None and own.pk == employee.pk
-    context["can_raise_correction"] = is_own or _can_raise_for_others(request.user, "attendance_corrections")
-    context["can_raise_compoff"] = is_own or _can_raise_for_others(request.user, "comp_off")
+    raise_correction_for_others = _can_raise_for_others(request.user, "attendance_corrections")
+    raise_compoff_for_others = _can_raise_for_others(request.user, "comp_off")
+    context["can_raise_correction"] = is_own or raise_correction_for_others
+    context["can_raise_compoff"] = is_own or raise_compoff_for_others
+
+    # The oldest date whose Raise buttons are still live, or None when the
+    # company sets no deadline. Left as None for HR and Admin too, who are
+    # not bound by the window -- showing them a closed row would be telling
+    # them they cannot do something they can.
+    from .services.request_window import earliest_open_date, window_days as _window_days
+    exempt = raise_correction_for_others and raise_compoff_for_others
+    context["window_from"] = None if exempt else earliest_open_date(employee.company)
+    context["window_days"] = _window_days(employee.company)
     return render(request, "attendance/employee_attendance_detail.html", context)
 
 
@@ -2364,13 +2388,26 @@ def submit_correction_request(request):
         # any attendance_id from any logged-in user. HR/Admin keep the
         # ability to raise on someone's behalf via the feature permission.
         own = getattr(request.user, "employee_profile", None)
-        if not (own and own.pk == attendance.employee_id) and not _can_raise_for_others(request.user, "attendance_corrections"):
+        raising_for_others = _can_raise_for_others(request.user, "attendance_corrections")
+        if not (own and own.pk == attendance.employee_id) and not raising_for_others:
             return JsonResponse({"error": "You can only raise a request for your own attendance."}, status=403)
 
         # Block raising a correction request for a finalized payroll period
         locking_run = get_locking_run(attendance.employee.company, attendance.date)
         if locking_run:
             return lock_response(locking_run, action="raise a correction request")
+
+        # The company's deadline for raising a query about a past day. HR
+        # and Admin are exempt: a dispute that surfaces late still needs a
+        # route in, and they are the route. Checked after the payroll lock
+        # because a finalized period is the stronger refusal and the one
+        # worth naming first.
+        if not raising_for_others:
+            from .services.request_window import window_error
+            closed = window_error(attendance.employee.company, attendance.date,
+                                  action="raise a correction request")
+            if closed:
+                return JsonResponse({"error": closed, "window_closed": True}, status=400)
 
         # ── Minutes of Meeting (optional) ─────────────────────────────
         # Ticking MoM turns this into "I was on a call": the call timings
@@ -8380,13 +8417,25 @@ def submit_comp_off_request(request):
 
             employee = Employee.objects.get(id=employee_id)
             own = getattr(request.user, "employee_profile", None)
-            if not _can_raise_for_others(request.user, "comp_off") and (own is None or own.pk != employee.pk):
+            raising_for_others = _can_raise_for_others(request.user, "comp_off")
+            if not raising_for_others and (own is None or own.pk != employee.pk):
                 return JsonResponse({"message": "You can only raise a comp-off request for yourself."}, status=403)
 
             # Block raising a comp-off whose date range falls in a finalized payroll period
             locking_run = get_locking_run_for_period(employee.company, from_date_obj, to_date_obj)
             if locking_run:
                 return lock_response(locking_run, action="raise a comp-off request")
+
+            # The deadline runs from the LAST day worked, not the first: the
+            # work finished then, so a stretch of overtime ending on the 6th
+            # gets its full window from the 6th rather than losing days to
+            # when it started. HR raising on somebody's behalf is exempt.
+            if not raising_for_others:
+                from .services.request_window import window_error
+                closed = window_error(employee.company, to_date_obj,
+                                      action="raise a comp-off request")
+                if closed:
+                    return JsonResponse({"message": closed, "window_closed": True}, status=400)
 
             uploaded_files = request.FILES.getlist("attachments")
             if any(uploaded.size > 10 * 1024 * 1024 for uploaded in uploaded_files):
@@ -9848,6 +9897,20 @@ def save_payroll_settings(request):
         settings.grace_period_minutes  = int(request.POST.get("grace_period_minutes", 15))
         settings.max_leave_balance     = int(request.POST.get("max_leave_balance", 30))
         settings.earned_leaves_per_year = int(request.POST.get("earned_leaves_per_year", 12))
+
+        # Only touched when the field was actually submitted: this endpoint
+        # is posted by two different pages, and a blank sent by one of them
+        # would otherwise clear the deadline the other had just set. An
+        # empty string IS meaningful here ("no deadline"), so the test is
+        # presence in POST, not truthiness.
+        if "request_window_days" in request.POST:
+            window_raw = (request.POST.get("request_window_days") or "").strip()
+            try:
+                settings.request_window_days = max(1, int(window_raw)) if window_raw else None
+            except ValueError:
+                return JsonResponse({'success': False,
+                                     'error': 'Correction / comp-off window must be a whole number of days, or empty for no deadline.'},
+                                    status=400)
 
         # Floats / Decimals
         settings.basic_percentage    = float(request.POST.get("basic_percentage",    50))

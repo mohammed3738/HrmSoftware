@@ -30,6 +30,7 @@ neither is ever served from a raw /media/ URL (nginx serves those with no
 authentication at all -- DEPLOYMENT.md, tracker D-23). They go through
 field_duty_selfie below, behind a permission check.
 """
+import csv
 import datetime
 import os
 from decimal import Decimal, InvalidOperation
@@ -40,13 +41,14 @@ from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.paginator import Paginator
 from django.core.files.images import get_image_dimensions
 from django.db import IntegrityError, transaction
-from django.db.models import Count, Q
-from django.http import Http404, JsonResponse
+from django.db.models import Count, F, Q
+from django.http import Http404, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
+from django.utils.text import slugify
 from django.views.decorators.http import require_POST
 
-from .models import Attendance, Company, FieldDuty
+from .models import Attendance, Branch, Company, FieldDuty
 from .services import field_duty as field_duty_service
 from .utils.permissions import can_access_employee_record
 
@@ -478,21 +480,23 @@ def _can_see_employees_duty(user, employee):
     return viewer.id in {employee.reporting_person_id, employee.manager_id}
 
 
-@login_required
-def field_duty_log(request):
-    """Field duty for everybody, or for one leader's own team.
+def filtered_duties(request, scope, viewer):
+    """(queryset, chosen) -- what this reader asked for, inside what they
+    may see.
 
-    Not `@feature_required`: that decorator can only ask about the role
-    matrix, and a team leader's authority here comes from the reporting
-    line instead. `log_scope` answers both, and refuses anyone with
-    neither -- an ordinary employee reads their own duties on the Field
-    Duty page, which needs no grant at all.
+    Split out of the log view so the CSV download runs the *same* query.
+    An export that rebuilt its own filters would eventually disagree with
+    the page above it, and the way that goes wrong is not a missing row
+    but an extra one: a team leader downloading somebody else's branch.
+    Scope is applied here, in the same expression as the filters, so it
+    cannot be the step the export forgets.
+
+    `chosen` carries the filter values back for the form to redraw and for
+    the download to name its file after.
     """
-    scope, viewer = log_scope(request.user)
-    if scope is None:
-        raise PermissionDenied
-
-    duties = FieldDuty.objects.select_related("employee", "employee__company")
+    duties = FieldDuty.objects.select_related(
+        "employee", "employee__company", "employee__branch",
+    )
     if scope == SCOPE_TEAM:
         # Their own duties belong on their team's list too -- a team leader
         # goes out to meetings like everyone else.
@@ -507,6 +511,17 @@ def field_duty_log(request):
         duties = duties.filter(employee__company_id=company.pk)
     else:
         company_id = ""
+
+    # Branch is the employee's, not the duty's: a field duty happens
+    # wherever the client is, so asking "which branch" can only mean the
+    # branch the person is posted to. That is what a branch manager wants
+    # and what the payroll and attendance pages already mean by it.
+    branch_id = request.GET.get("branch") or ""
+    branch = Branch.objects.filter(pk=int(branch_id)).first() if branch_id.isdigit() else None
+    if branch:
+        duties = duties.filter(employee__branch_id=branch.pk)
+    else:
+        branch_id = ""
 
     month_start, month_end, month_value = month_range(request.GET.get("month"), company)
     duties = duties.filter(duty_date__gte=month_start, duty_date__lte=month_end)
@@ -532,6 +547,40 @@ def field_duty_log(request):
             | Q(purpose__icontains=term)
         )
 
+    return duties, {
+        "company_id": company_id, "company": company,
+        "branch_id": branch_id, "branch": branch,
+        "employee_id": employee_id, "status": status, "activity": activity,
+        "search": search, "month_start": month_start, "month_end": month_end,
+        "month_value": month_value,
+    }
+
+
+def _filter_people(scope, viewer):
+    """Exactly who this reader may see, for the employee dropdown -- so it
+    cannot be used to probe for people outside their scope."""
+    if scope == SCOPE_TEAM:
+        return _reportee_filter(viewer).order_by("first_name", "last_name")
+    from .models import Employee
+    return Employee.objects.filter(status="Active").order_by("first_name", "last_name")
+
+
+@login_required
+def field_duty_log(request):
+    """Field duty for everybody, or for one leader's own team.
+
+    Not `@feature_required`: that decorator can only ask about the role
+    matrix, and a team leader's authority here comes from the reporting
+    line instead. `log_scope` answers both, and refuses anyone with
+    neither -- an ordinary employee reads their own duties on the Field
+    Duty page, which needs no grant at all.
+    """
+    scope, viewer = log_scope(request.user)
+    if scope is None:
+        raise PermissionDenied
+
+    duties, chosen = filtered_duties(request, scope, viewer)
+
     counts = duties.aggregate(
         total=Count("pk"),
         open=Count("pk", filter=Q(status=FieldDuty.Status.IN_PROGRESS)),
@@ -539,33 +588,153 @@ def field_duty_log(request):
     )
     page = Paginator(duties.order_by("-started_at", "-pk"), 50).get_page(request.GET.get("page"))
 
-    # The employee dropdown lists exactly who this reader may see, so it
-    # cannot be used to probe for people outside their scope.
-    if scope == SCOPE_TEAM:
-        people = _reportee_filter(viewer).order_by("first_name", "last_name")
-    else:
-        from .models import Employee
-        people = Employee.objects.filter(status="Active").order_by("first_name", "last_name")
+    # The download keeps whatever is on screen, so the button is a link
+    # carrying the current filters rather than a second form to fill in.
+    export_query = request.GET.copy()
+    export_query.pop("page", None)
 
     return render(request, "field_duty/log.html", {
         "duties": page.object_list,
         "page": page,
         "scope": scope,
         "is_team_scope": scope == SCOPE_TEAM,
-        "month_value": month_value,
-        "month_start": month_start,
-        "month_end": month_end,
-        "selected_employee": employee_id,
-        "selected_status": status,
-        "selected_activity": activity,
-        "selected_company": company_id,
-        "search": search,
-        "people": people,
+        "month_value": chosen["month_value"],
+        "month_start": chosen["month_start"],
+        "month_end": chosen["month_end"],
+        "selected_employee": chosen["employee_id"],
+        "selected_status": chosen["status"],
+        "selected_activity": chosen["activity"],
+        "selected_company": chosen["company_id"],
+        "selected_branch": chosen["branch_id"],
+        "search": chosen["search"],
+        "people": _filter_people(scope, viewer),
         "statuses": FieldDuty.Status.choices,
         "activities": FieldDuty.Activity.choices,
         "companies": Company.objects.all().order_by("name"),
+        "branches": Branch.objects.filter(is_active=True).order_by("branch_name"),
         "counts": counts,
+        "export_query": export_query.urlencode(),
     })
+
+
+# What the download holds, in order. One list, so a heading can never drift
+# away from the value printed under it.
+#
+# "In time" and "Out time" are the duty's two punches, named the way the
+# attendance side names them -- a duty's start is what fills the day's
+# in-time and its end the out-time (website/services/field_duty.py). The
+# `Filled attendance` column says whether it actually did, because a duty
+# next to an office punch is evidence of a trip, not of the hours paid.
+EXPORT_HEADERS = [
+    "Branch", "Employee", "Employee code", "Department", "Designation", "Company",
+    "Date", "Day", "Activity", "Client / Site / Destination",
+    "In time", "Out time", "Hours", "Status",
+    "Filled attendance", "In location", "Out location", "Report", "Notes",
+]
+
+
+def _local(moment):
+    return timezone.localtime(moment) if moment else None
+
+
+def _coordinates(latitude, longitude):
+    """'18.520430, 73.856744' -- one cell, so it can be pasted straight into
+    a map. Blank rather than a half pair when only one survived."""
+    if latitude is None or longitude is None:
+        return ""
+    return f"{latitude}, {longitude}"
+
+
+def _hours(duty):
+    """Decimal hours, e.g. 2.75. A timedelta renders in Excel as a date, and
+    'two hours forty-five' cannot be summed; a number can."""
+    if duty.duration is None:
+        return ""
+    return f"{duty.duration.total_seconds() / 3600:.2f}"
+
+
+def _attendance_fill(duty):
+    filled = [name for name, yes in
+              (("in", duty.filled_attendance_in), ("out", duty.filled_attendance_out)) if yes]
+    return " and ".join(filled)
+
+
+def _export_row(duty):
+    person = duty.employee
+    started, ended = _local(duty.started_at), _local(duty.ended_at)
+    return [
+        person.branch.branch_name if person.branch_id else "",
+        f"{person.first_name or ''} {person.last_name or ''}".strip(),
+        person.employee_code, person.department or "", person.designation or "",
+        person.company.name if person.company_id else "",
+        duty.duty_date.strftime("%d-%m-%Y"), duty.duty_date.strftime("%A"),
+        duty.get_activity_display(), duty.purpose or "",
+        started.strftime("%H:%M") if started else "",
+        ended.strftime("%H:%M") if ended else "",
+        _hours(duty), duty.get_status_display(),
+        _attendance_fill(duty),
+        _coordinates(duty.start_latitude, duty.start_longitude),
+        _coordinates(duty.end_latitude, duty.end_longitude),
+        "Yes" if duty.report else ("Required" if duty.needs_report else ""),
+        duty.notes or "",
+    ]
+
+
+def _csv_safe(value):
+    """Defuse a cell Excel would run as a formula.
+
+    `purpose` and `notes` are typed by employees, so a client named
+    '=cmd|...' would otherwise execute when somebody in HR opens the file.
+    """
+    text = "" if value is None else str(value)
+    if text.startswith(("=", "+", "-", "@")) or text[:1] in ("\t", "\r", "\n"):
+        return "'" + text
+    return text
+
+
+def _export_filename(chosen):
+    parts = ["field-duty", chosen["month_value"]]
+    if chosen["branch"]:
+        parts.append(slugify(chosen["branch"].branch_name) or "branch")
+    return "-".join(parts) + ".csv"
+
+
+@login_required
+def field_duty_export(request):
+    """The filtered log as a CSV, for HR, Admin and team leaders.
+
+    Same gate and same query as the page -- `log_scope` and
+    `filtered_duties` -- so there is no second place where "who may read
+    whose" is decided. Downloading is the point of the page for anyone
+    reconciling a month: 50 rows at a time in a browser is not how you
+    check a branch's field work against its claims.
+
+    CSV rather than xlsx: it opens in Excel, needs no new dependency, and
+    streams. The BOM is what makes Excel read it as UTF-8 instead of
+    mangling names.
+    """
+    scope, viewer = log_scope(request.user)
+    if scope is None:
+        raise PermissionDenied
+
+    duties, chosen = filtered_duties(request, scope, viewer)
+    # Branch, then person, then the day: the order somebody reads it in.
+    # Null branches sort last rather than first -- an unassigned employee
+    # is the exception and belongs at the bottom, not above every branch.
+    duties = duties.order_by(
+        F("employee__branch__branch_name").asc(nulls_last=True),
+        "employee__first_name", "employee__last_name", "employee_id",
+        "duty_date", "started_at",
+    )
+
+    response = HttpResponse(content_type="text/csv; charset=utf-8")
+    response["Content-Disposition"] = f'attachment; filename="{_export_filename(chosen)}"'
+    response.write("﻿")
+    writer = csv.writer(response)
+    writer.writerow(EXPORT_HEADERS)
+    for duty in duties.iterator():
+        writer.writerow(map(_csv_safe, _export_row(duty)))
+    return response
 
 
 def _visible_duty_or_403(request, pk):

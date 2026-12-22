@@ -96,17 +96,49 @@
           </select>
         </div>
         {% endif %}
+        {% comment %}
+          Branch is the employee's posting, not where the duty happened --
+          a site visit is by definition somewhere else. It is what a branch
+          manager reconciles by, so it filters the page and is the first
+          column of the download.
+        {% endcomment %}
+        <div class="col-6 col-md-2">
+          <label class="form-label fw-semibold small" for="filter-branch">Branch</label>
+          <select class="form-select form-select-sm" id="filter-branch" name="branch">
+            <option value="">All</option>
+            {% for branch in branches %}
+              <option value="{{ branch.id }}" {% if selected_branch == branch.id|stringformat:"s" %}selected{% endif %}>
+                {{ branch.branch_name }}
+              </option>
+            {% endfor %}
+          </select>
+        </div>
         <div class="col-6 col-md-2">
           <label class="form-label fw-semibold small" for="filter-q">Search</label>
           <input type="search" class="form-control form-control-sm" id="filter-q"
                  name="q" value="{{ search }}" placeholder="Name, code or client">
         </div>
-        <div class="col-12 d-flex gap-2 mt-2">
+        <div class="col-12 d-flex gap-2 mt-2 flex-wrap">
           <button type="submit" class="btn btn-sm btn-primary">
             <i class="ri-filter-2-line me-1"></i> Filter
           </button>
           <a href="{% url 'field-duty-log' %}" class="btn btn-sm btn-outline-secondary">Reset</a>
+          {% comment %}
+            A link, not a second form: it carries whatever is already in the
+            query string, so the file holds exactly the rows on screen --
+            all of them, not just this page of 50.
+          {% endcomment %}
+          <a href="{% url 'field-duty-export' %}{% if export_query %}?{{ export_query }}{% endif %}"
+             class="btn btn-sm btn-outline-primary ms-auto"
+             {% if not counts.total %}aria-disabled="true" tabindex="-1" style="pointer-events:none;opacity:.5"{% endif %}>
+            <i class="ri-download-2-line me-1"></i>
+            Download {{ counts.total }} row{{ counts.total|pluralize }} (CSV)
+          </a>
         </div>
+        <p class="form-text small text-muted mb-0 mt-1">
+          The download holds every matching visit with its in and out time,
+          hours, branch and employee &mdash; not just the page shown here.
+        </p>
       </form>
     </div>
   </aside>
@@ -135,7 +167,14 @@
                         data-field-duty-detail="{% url 'field-duty-detail' duty.id %}">
                   {{ duty.employee.first_name }} {{ duty.employee.last_name }}
                 </button>
-                <div class="text-muted small">{{ duty.employee.employee_code }}</div>
+                {% comment %}
+                  Branch rides under the code rather than taking a tenth
+                  column: it identifies the person, like the code does, and
+                  the table is already as wide as it reads well at.
+                {% endcomment %}
+                <div class="text-muted small">
+                  {{ duty.employee.employee_code }}{% if duty.employee.branch %} &middot; {{ duty.employee.branch.branch_name }}{% endif %}
+                </div>
               </td>
               <td class="text-nowrap">{{ duty.duty_date|date:"d M Y" }}</td>
               <td class="text-nowrap">{{ duty.get_activity_display }}</td>

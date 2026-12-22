@@ -348,6 +348,9 @@ urlpatterns = [
     path('field-duty/start/', views_field_duty.field_duty_start, name='field-duty-start'),
     path('field-duty/end/', views_field_duty.field_duty_end, name='field-duty-end'),
     path('field-duty/log/', views_field_duty.field_duty_log, name='field-duty-log'),
+    # The same log as a spreadsheet, filters and all. Same gate as the page
+    # it sits on -- see field_duty_export.
+    path('field-duty/log/download/', views_field_duty.field_duty_export, name='field-duty-export'),
     path('field-duty/<int:pk>/details/', views_field_duty.field_duty_detail, name='field-duty-detail'),
     path('field-duty/<int:pk>/report/upload/', views_field_duty.field_duty_upload_report, name='field-duty-upload-report'),
     path('field-duty/<int:pk>/report/', views_field_duty.field_duty_report, name='field-duty-report'),

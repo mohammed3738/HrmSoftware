@@ -82,6 +82,10 @@ def history(request, kind, pk=None, approval_mode=False, verification_mode=False
     verification = request.GET.get("verification", "pending" if verification_mode else "")
     if verification not in {"", "pending", "verified", "returned", "legacy"}:
         raise Http404("Unknown verification status.")
+    # Which person, by name or code. Applied inside records_for, below the
+    # scope filter, so it can only ever narrow what this reader may already
+    # see -- typing a stranger's name finds nothing rather than finding them.
+    search = (request.GET.get("q") or "").strip()
 
     def records_for(key, all_statuses=False):
         label, records, day = groups[key]
@@ -100,6 +104,17 @@ def history(request, kind, pk=None, approval_mode=False, verification_mode=False
             records = records.filter(status__iexact=status)
         if key == "comp-off" and verification and not all_statuses:
             records = records.filter(verification_status=verification)
+        # Each word has to match the same person, so "Rohan Patil" means
+        # that one employee rather than everybody called either. The code
+        # is in the same box as the name because that is the one thing HR
+        # reliably has to hand off a muster or a payslip.
+        for term in search.split(maxsplit=7):
+            records = records.filter(
+                Q(**{person_field + "__first_name__icontains": term})
+                | Q(**{person_field + "__middle_name__icontains": term})
+                | Q(**{person_field + "__last_name__icontains": term})
+                | Q(**{person_field + "__employee_code__icontains": term})
+            )
         if first:
             if key == "leave":
                 records = records.filter(start_date__lte=last, end_date__gte=first)
@@ -139,7 +154,7 @@ def history(request, kind, pk=None, approval_mode=False, verification_mode=False
     return render(request, "employee/request_history.html", {
         "kind": kind, "label": groups[kind][0], "focused": pk is not None,
         "scope": scope, "has_reports": reports.exists(), "can_view_all": can_all,
-        "status": status, "month": month, "verification": verification,
+        "status": status, "month": month, "verification": verification, "search": search,
         "types": [(key, group[0]) for key, group in groups.items()], "page": page,
         "approval_mode": approval_mode, "verification_mode": verification_mode,
         "page_title": "Comp-off verification" if verification_mode else ("My Approvals" if approval_mode else "Request history"),

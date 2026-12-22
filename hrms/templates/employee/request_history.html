@@ -6,7 +6,7 @@
   <header class="personal-heading"><div><a href="{% dashboard_home request.user %}">Dashboard</a><h1>{{ page_title }}</h1></div>
     <div class="atlas-actions"><a class="btn btn-outline-primary" href="{% querystring export='filtered' page=None %}">Export filtered requests</a><a class="btn btn-primary" href="{% querystring export='all' page=None %}">Export all requests / statuses</a></div>
   </header>
-  <p class="text-muted">Exports include every matching page within your permitted scope and selected month. {% if verification_mode %}All requests / statuses includes every comp-off verification state and final decision.{% else %}All requests / statuses includes all request types and statuses.{% endif %}</p>
+  <p class="text-muted">Exports include every matching page within your permitted scope, selected month and employee search. {% if verification_mode %}All requests / statuses includes every comp-off verification state and final decision.{% else %}All requests / statuses includes all request types and statuses.{% endif %}</p>
   <section class="personal-card">
     {% if not verification_mode %}
     <nav class="request-filters" aria-label="Request type">
@@ -23,9 +23,24 @@
         <option value="approved" {% if status == "approved" %}selected{% endif %}>Approved</option>
         <option value="rejected" {% if status == "rejected" %}selected{% endif %}>Rejected</option></select></label>
       {% if kind == 'comp-off' %}<label>Verification<select name="verification" class="form-select"><option value="">All verification states</option><option value="pending" {% if verification == 'pending' %}selected{% endif %}>Awaiting verification</option><option value="verified" {% if verification == 'verified' %}selected{% endif %}>Verified</option><option value="returned" {% if verification == 'returned' %}selected{% endif %}>Needs clarification</option></select></label>{% endif %}
+      {% comment %}
+        Only shown to somebody who can see more than their own requests --
+        with one person on the page there is nothing to search for, and an
+        empty box that never does anything reads as broken.
+
+        Searches the employee only (name, code), not the reason text: the
+        question this answers is "what has Rohan sent me", and matching
+        free text as well would quietly return rows whose employee does
+        not match what was typed.
+      {% endcomment %}
+      {% if has_reports or can_view_all or scope != "self" %}
+      <label>Employee<input type="search" name="q" value="{{ search }}" class="form-control"
+             placeholder="Name or employee code"></label>
+      {% endif %}
       <button class="btn btn-primary">Apply filters</button>
-      <a class="personal-pill" href="?status=&amp;verification=">Clear filters</a>
+      <a class="personal-pill" href="?status=&amp;verification=&amp;q=">Clear filters</a>
     </form>
+    {% if search %}<p class="text-muted small mb-0">Showing {{ label|lower }} requests matching &ldquo;{{ search }}&rdquo;{% if scope == "self" %} among your own{% elif scope == "team" %} among your direct reports{% endif %}. <a href="{% querystring q=None page=None %}">Show everyone</a></p>{% endif %}
     <header><h2>{{ label }}</h2>{% if focused %}<a href="{% url 'employee-request-history' kind %}{% querystring page=None %}">View history</a>{% endif %}</header>
     {% for record in page %}
       <details class="request-record" {% if focused %}open{% endif %}><summary>

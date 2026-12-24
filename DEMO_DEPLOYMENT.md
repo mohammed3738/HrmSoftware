@@ -424,13 +424,19 @@ is not a demo's. That name does not exist, so even a broken gate could not
 reach real data:
 
 ```bash
-DEMO_MODE=true DB_NAME=not_a_demo_db python manage.py seed_demo_data
+DEMO_MODE=true DB_NAME=no_such_database_here python manage.py seed_demo_data
 ```
 
 **Success here means an error:** `Refusing to run: DEMO_MODE is set, but the
-database does not look like a demo database.` naming `not_a_demo_db`. Both
-refusals happen before any database connection is opened, which is why a
+database does not look like a demo database.` naming `no_such_database_here`.
+Both refusals happen before any database connection is opened, which is why a
 name that does not exist gives you the refusal and not a connection error.
+
+**Pick that name carefully.** The check is a substring test for `demo`, so a
+plausible-looking probe name like `not_a_demo_db` *contains* `demo` and the
+gate will pass it — correctly, by its own rule — and you will get a
+PostgreSQL "database does not exist" traceback instead of a refusal, which
+proves nothing. The name must have no `demo` in it anywhere.
 
 Third, confirm the live and staging configs cannot satisfy the first check.
 This reads two files and changes nothing:

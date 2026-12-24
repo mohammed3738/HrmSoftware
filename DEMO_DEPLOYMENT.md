@@ -456,6 +456,7 @@ would run there. Remove the line from that `.env` — do not work around it.
 cd /home/multihost/hrms_demo/hrms
 source ../venv/bin/activate
 mkdir -p /home/multihost/hrms_demo/logs
+mkdir -p /home/multihost/hrms_demo/hrms/media
 python manage.py collectstatic --noinput
 
 # nginx (www-data) must be able to read static files and the media folder.

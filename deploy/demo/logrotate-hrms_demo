@@ -7,6 +7,11 @@
 # covered by, or affected by, this file.
 
 /home/multihost/hrms_demo/logs/*.log {
+    # The log directory belongs to multihost, not root, and logrotate
+    # refuses to rotate inside a directory it does not own unless it is
+    # told whose it is. Without this it skips every file with "parent
+    # directory has insecure permissions".
+    su multihost multihost
     weekly
     rotate 4
     missingok

@@ -17,7 +17,12 @@ Description=Nightly rebuild of the hrms_demo dataset
 Requires=hrms-demo-seed.service
 
 [Timer]
-OnCalendar=*-*-* 03:30:00
+# 22:00 UTC is 03:30 the next morning in Asia/Kolkata, which is the
+# timezone the application runs in (TIME_ZONE in settings.py) and the one
+# its visitors are in. The server's own clock is UTC, so writing 03:30
+# here -- as an earlier version of this file did -- would have fired the
+# wipe at 09:00 IST, in the middle of the working day.
+OnCalendar=*-*-* 22:00:00
 # If the box was asleep or busy at 03:30, run it when it next can rather
 # than skipping a whole day.
 Persistent=true

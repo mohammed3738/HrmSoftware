@@ -633,7 +633,13 @@ sudo systemctl enable --now hrms-demo-seed.timer
 systemctl list-timers hrms-demo-seed.timer --no-pager
 ```
 
-**Success:** the timer is listed with a `NEXT` time tomorrow at about 03:30.
+**Success:** the timer is listed with a `NEXT` of `22:00` UTC today, give or
+take ten minutes of jitter. That is 03:30 tomorrow morning in Asia/Kolkata,
+which is the timezone the application runs in and the one its visitors are
+in. The server's clock is UTC, so a `NEXT` of `03:30 UTC` would be wrong —
+it would wipe the demo at 09:00 IST, mid working day. If you see that, the
+timer file on the server predates this fix; re-copy it and
+`sudo systemctl daemon-reload`.
 
 **To turn it off again:** `sudo systemctl disable --now hrms-demo-seed.timer`.
 
@@ -644,8 +650,15 @@ sudo cp /home/multihost/hrms_demo/deploy/demo/logrotate-hrms_demo /etc/logrotate
 sudo logrotate -d /etc/logrotate.d/hrms_demo | tail -5
 ```
 
-`-d` is a dry run and changes nothing. It should print the demo's log paths
-and no errors.
+`-d` is a dry run and changes nothing. It should print the demo's three log
+paths — `access.log`, `error.log`, `seed.log` — with no `error:` lines.
+
+**If every file is skipped with "parent directory has insecure
+permissions":** the config is missing its `su multihost multihost` line.
+logrotate will not rotate inside a directory it does not own unless it is
+told whose it is, and `/home/multihost/hrms_demo/logs` belongs to
+`multihost`. Re-copy the file from `deploy/demo/` and run the dry run again.
+The warning about debug mode doing nothing is normal and not an error.
 
 ---
 

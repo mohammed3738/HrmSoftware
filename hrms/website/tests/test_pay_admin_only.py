@@ -52,8 +52,16 @@ class PayAdminOnlyTest(TestCase):
         client, emp = self.login("Employee")
         resp = client.get(reverse("employee-dashboard"))
         self.assertEqual(resp.status_code, 200)
-        self.assertNotContains(resp, "Recent Payslips")
-        self.assertNotContains(resp, "Salary Slips")
+        # Anchor on the section's id and its outgoing link, not on heading
+        # text. The heading has read "Recent payslips" with a lowercase p
+        # since the dashboard was redesigned, so asserting "Recent Payslips"
+        # here was vacuous -- it passed whether or not the pay section was
+        # rendered -- and the matching assertContains in PaySwitchOffTest
+        # failed for the same reason. An id and a URL are what the template
+        # actually commits to; the copy can be reworded without silently
+        # turning this test into a no-op.
+        self.assertNotContains(resp, "recent-payslips")
+        self.assertNotContains(resp, reverse("salary-slips"))
         self.assertNotContains(resp, reverse("advances-list"))
         self.assertEqual(list(resp.context["recent_payslips"]), [])
 
@@ -92,4 +100,6 @@ class PaySwitchOffTest(TestCase):
         client = Client()
         client.force_login(user, backend="django.contrib.auth.backends.ModelBackend")
         self.assertNotEqual(client.get(reverse("salary-slips")).status_code, 403)
-        self.assertContains(client.get(reverse("employee-dashboard")), "Recent Payslips")
+        resp = client.get(reverse("employee-dashboard"))
+        self.assertContains(resp, "recent-payslips")
+        self.assertContains(resp, reverse("salary-slips"))

@@ -28,6 +28,7 @@ from dateutil.relativedelta import relativedelta
 from django.template.loader import render_to_string
 from django.utils import timezone    
 from django.utils.formats import date_format
+from django.utils.text import slugify
 from django.views.decorators.csrf import csrf_exempt
 from django.db.models import Sum
 # from .signals import recalculate_leave_balance_for_employee
@@ -1667,6 +1668,9 @@ def _attendance_list_scope(request):
     employees = Employee.objects.all()
     if company:
         employees = employees.filter(company=company)
+    # Built before the filters below narrow `employees`: the dropdown has to
+    # offer every department in the company, not only the one already chosen,
+    # or picking one would leave you unable to pick another.
     departments = sorted(set(
         employees.exclude(department__isnull=True).exclude(department='')
         .values_list('department', flat=True).distinct()
@@ -1681,9 +1685,19 @@ def _attendance_list_scope(request):
             qs = qs.filter(**{prefix + 'branch_id': branch_id})
         return qs
 
+    # The same three filters, applied to the employees themselves rather than
+    # to their attendance rows. The Excel download builds its one-row-per-
+    # employee sheet from this, so while it was only company-filtered a
+    # branch-wise or department-wise download quietly returned the whole
+    # company -- and disagreed with its own Detailed sheet, which went
+    # through apply() and did narrow. Reusing apply() is what keeps the two
+    # from drifting apart again.
+    employees = apply(employees, prefix='')
+
     return {
         'company': company,
         'department': department,
+        'branch': Branch.objects.filter(pk=branch_id).first() if branch_id.isdigit() else None,
         'apply': apply,
         'context': {
             'all_companies': Company.objects.order_by('name') if own_company is None else None,
@@ -1933,7 +1947,13 @@ def attendance_list_export(request):
             f"{summary['minutes'] // 60}:{summary['minutes'] % 60:02d}",
         ])
 
+    # The filters go in the filename because the alternative is a folder of
+    # files all called attendance_all_<dates>.xlsx, one per branch, with no
+    # way to tell them apart once they have been downloaded.
     label = f"{date_from:%Y-%m-%d}_to_{date_to:%Y-%m-%d}"
+    for part in (scope["branch"].branch_name if scope["branch"] else "", scope["department"]):
+        if part:
+            label = slugify(part).replace("-", "_") + "_" + label
     if scope["company"]:
         label = (scope["company"].short_name or scope["company"].name).replace(" ", "_") + "_" + label
     output = io.BytesIO()

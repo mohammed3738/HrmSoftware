@@ -495,10 +495,19 @@ document.addEventListener("DOMContentLoaded", function () {
             </select>
           </div>
         </div>
+        {% comment %}
+          The Branch and Department above are this dialog's own, not the
+          page's -- they start on whatever the page is filtered to but can
+          be changed here without reloading. Earlier wording claimed the
+          page's filters were used, which was wrong in both directions: it
+          named Department when Branch applies too, and pointed at the page
+          when the dialog decides.
+        {% endcomment %}
         <p class="text-muted small mt-3 mb-0">
-          Uses the Company and Department chosen on the page
-          ({% if selected_company_id %}one company{% else %}all companies{% endif %}, {{ selected_department|default:"all departments" }}).
+          Downloads {% if selected_company_id %}this company{% else %}all companies{% endif %},
+          narrowed by the Branch and Department chosen above.
           The file has one row per employee and one compact column per day with In, Out, and Working values.
+          The chosen branch and department are named in the filename.
         </p>
         <div id="dlAllError" class="text-danger small mt-2 d-none"></div>
       </div>

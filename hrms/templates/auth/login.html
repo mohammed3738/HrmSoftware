@@ -142,6 +142,7 @@
   </head>
 
 <body>
+  {% include 'partials/_demo_banner.html' %}
   <main id="app-content" class="hrms-auth-wrapper">
 
     <!-- Illustration side -->
@@ -254,6 +255,50 @@
 
           <button class="btn btn-primary d-grid w-100 mt-4" type="submit">Sign in</button>
         </form>
+
+        {% comment %}
+          The demo's logins, on the demo only. A visitor who has to email
+          somebody for credentials is a visitor who closes the tab, so the
+          passwords are published here deliberately -- the instance holds
+          generated data and is rebuilt regularly (see DEMO_DEPLOYMENT.md).
+
+          Each row fills the form rather than submitting it, so the visitor
+          still sees what they are signing in as, and so this needs no
+          separate view, URL or CSRF handling of its own.
+        {% endcomment %}
+        {% if demo_mode %}
+        <div class="mt-4 pt-4 border-top">
+          <h2 class="h6 mb-1">Demo logins</h2>
+          <p class="text-muted small mb-3">
+            Pick a role to see the site as that person sees it.
+            Every login uses the password <code>{{ demo_password }}</code>.
+          </p>
+          <div class="list-group list-group-flush small">
+            {% for login in demo_logins %}
+            <button type="button"
+                    class="list-group-item list-group-item-action px-2 py-2 border-0 text-start demo-login"
+                    data-username="{{ login.username }}">
+              <span class="d-flex justify-content-between align-items-center gap-2">
+                <span class="fw-semibold">{{ login.role }}</span>
+                <code class="text-nowrap">{{ login.username }}</code>
+              </span>
+              <span class="d-block text-muted">{{ login.shows }}</span>
+            </button>
+            {% endfor %}
+          </div>
+        </div>
+        <script>
+          // Fill, don't submit: the visitor should see which role they are
+          // about to sign in as, and be able to change their mind.
+          document.querySelectorAll(".demo-login").forEach(function (row) {
+            row.addEventListener("click", function () {
+              document.getElementById("username").value = row.dataset.username;
+              document.getElementById("password").value = "{{ demo_password|escapejs }}";
+              document.getElementById("password").focus();
+            });
+          });
+        </script>
+        {% endif %}
 
       </div>
     </div>

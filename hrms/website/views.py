@@ -2472,6 +2472,18 @@ def submit_correction_request(request):
             "is_mom": is_mom,
         })
 
+    # Every path above is inside `if request.method == "POST"`, so without
+    # this a GET fell off the end of the function returning None, which
+    # Django reports as "didn't return an HttpResponse object" -- a 500 with
+    # a traceback, for what is only a request made with the wrong method.
+    #
+    # 405 rather than the sibling submit_comp_off_request's 400: nothing is
+    # wrong with the request except its method, and saying so lets a caller
+    # tell "you asked incorrectly" from "your data was rejected". JSON
+    # because every caller of this endpoint is fetch().
+    return JsonResponse({"error": "POST required to raise a correction request."},
+                        status=405)
+
 
 # approval
 # Statuses an approver may explicitly grant when approving a correction
@@ -3627,6 +3639,23 @@ def download_employees_excel(request):
     return response
 
 
+def _shift_label(employee):
+    """An employee's working hours as one readable cell, or "" if unset.
+
+    Both times are optional on Employee -- somebody onboarded without a
+    shift has neither -- so a half-filled pair prints whichever end is
+    known rather than "None - 18:30".
+    """
+    start = employee.shift_start_time
+    end = employee.shift_end_time
+    if not start and not end:
+        return ""
+    span = f"{start:%H:%M}" if start else "?"
+    span += " - "
+    span += f"{end:%H:%M}" if end else "?"
+    return f"{span} (night)" if employee.is_night_shift else span
+
+
 @login_required
 @feature_required("leave_management", action="view")
 def download_leave_excel(request):
@@ -3656,7 +3685,11 @@ def download_leave_excel(request):
             "Date of Joining": emp.date_of_joining,
             "Date of Confirmation": emp.date_of_confirmation,
             "Location": emp.location,
-            "Shift": emp.shift,
+            # Employee has no `shift` field -- the columns are
+            # shift_start_time / shift_end_time / is_night_shift. Reading
+            # emp.shift raised AttributeError, so this whole download was a
+            # 500 for everyone who clicked it, from the day it was written.
+            "Shift": _shift_label(emp),
             "PAN Number": emp.pan_no,
             "Aadhar Number": emp.aadhar_no,
             "Voter ID": emp.voter_id,
@@ -12006,6 +12039,21 @@ from website.utils.password_rules import password_rules
 def change_password(request):
     if request.method == "POST":
         form = PasswordChangeForm(request.user, request.POST)
+
+        # The demo's logins are shared and published, so a new password
+        # here locks out the next visitor. Checked before is_valid() so the
+        # refusal does not depend on whether the proposed password was any
+        # good -- it is refused either way, and saying "too short" first
+        # would be a lie about why. See website/utils/demo_guard.py.
+        from .utils.demo_guard import demo_json_refusal, demo_refuses_credential_change
+        refusal = demo_json_refusal(request)
+        if refusal is not None:
+            return refusal
+        if demo_refuses_credential_change(request):
+            return render(request, "auth/change_password.html", {
+                "form": PasswordChangeForm(request.user),
+                "password_rules": password_rules(),
+            })
 
         if form.is_valid():
             user = form.save()

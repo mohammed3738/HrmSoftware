@@ -127,12 +127,34 @@ SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
 SESSION_COOKIE_SECURE = env_bool('DJANGO_SECURE_COOKIES', False)
 CSRF_COOKIE_SECURE = SESSION_COOKIE_SECURE
 
+# This instance is a public demo: generated data, shared logins, and a
+# banner on every page saying so. Off unless the .env of a demo instance
+# turns it on -- the default has to be the safe one, because the thing this
+# flag unlocks (seed_demo_data) deletes every business record it finds.
+#
+# It is deliberately a settings flag rather than a database row: a database
+# can be restored, dumped or copied between instances, and a demo marker
+# that travels with the data is a demo marker that can end up pointing at
+# real data. Config belongs to the installation, which is what this is
+# about. See website/management/commands/seed_demo_data.py for the gate and
+# DEMO_DEPLOYMENT.md for the deployment that sets it.
+DEMO_MODE = env_bool('DEMO_MODE', False)
+
+# The password every demo login shares, shown on the demo sign-in page.
+# Only ever used when DEMO_MODE is on.
+DEMO_PASSWORD = os.environ.get('DEMO_PASSWORD', 'demo12345').strip() or 'demo12345'
+
 # Our own cookie names. The default "csrftoken"/"sessionid" are shared with
 # every other Django site on the same parent domain (*.zacoinfotech.com), and a
 # clashing or stale copy in someone's browser makes every form answer
 # "Forbidden" until they clear cookies (incognito works, normal tabs don't).
-SESSION_COOKIE_NAME = 'hrms_sessionid'
-CSRF_COOKIE_NAME = 'hrms_csrftoken'
+#
+# Configurable because the demo runs beside the live site on a sibling
+# host. Host-only cookies would not technically collide, but "I signed into
+# the demo and the live site logged me out" is a bad half-hour for whoever
+# has to work out that it didn't, so the two instances get distinct names.
+SESSION_COOKIE_NAME = os.environ.get('SESSION_COOKIE_NAME', 'hrms_sessionid').strip() or 'hrms_sessionid'
+CSRF_COOKIE_NAME = os.environ.get('CSRF_COOKIE_NAME', 'hrms_csrftoken').strip() or 'hrms_csrftoken'
 # A failed CSRF check sends people back to the page with a "please try again"
 # message instead of Django's bare "Forbidden (403)" page.
 CSRF_FAILURE_VIEW = 'website.views_csrf.csrf_failure'
@@ -204,6 +226,10 @@ TEMPLATES = [
                 'django.template.context_processors.request',
                 'django.contrib.auth.context_processors.auth',
                 'django.contrib.messages.context_processors.messages',
+                # Puts the demo banner on every page that renders through a
+                # RequestContext, which is all of them. See
+                # website/context_processors.py for why it is not per-view.
+                'website.context_processors.demo_mode',
             ],
         },
     },
@@ -433,6 +459,16 @@ SERVER_EMAIL = DEFAULT_FROM_EMAIL
 
 if os.environ.get('EMAIL_BACKEND'):
     EMAIL_BACKEND = os.environ['EMAIL_BACKEND']
+elif DEMO_MODE:
+    # A demo is open to the internet with its logins printed on the front
+    # page. Anyone can type a real email address into Forgot Password, and
+    # the mail would go out from this server, signed with your domain,
+    # containing a working reset link for an account that is not theirs.
+    # The console backend keeps the feature demonstrable -- the page still
+    # behaves correctly -- without the server being a sending relay for
+    # whoever found the URL. An explicit EMAIL_BACKEND above still wins, so
+    # a demo that genuinely wants real mail can ask for it.
+    EMAIL_BACKEND = 'django.core.mail.backends.console.EmailBackend'
 elif EMAIL_HOST:
     EMAIL_BACKEND = 'django.core.mail.backends.smtp.EmailBackend'
 elif DEBUG or RUNNING_TESTS:

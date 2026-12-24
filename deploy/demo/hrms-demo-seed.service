@@ -1,0 +1,26 @@
+# Rebuilds the demo's data from scratch. Triggered by hrms-demo-seed.timer,
+# or run by hand with: sudo systemctl start hrms-demo-seed
+#
+# Type=oneshot: this runs to completion and exits, it is not a daemon.
+# Nothing restarts it, because a seeder that keeps retrying a failure would
+# hammer the database all night.
+#
+# It deletes every business record in hrms_demo_db before rebuilding. That
+# is safe here and only here, because `seed_demo_data` refuses to run
+# unless DEMO_MODE is set in this instance's .env AND the database name
+# contains "demo". Both are true only for this instance.
+
+[Unit]
+Description=hrms_demo -- wipe and regenerate demo data
+After=network.target postgresql.service
+Wants=postgresql.service
+
+[Service]
+Type=oneshot
+User=multihost
+Group=multihost
+WorkingDirectory=/home/multihost/hrms_demo/hrms
+ExecStart=/home/multihost/hrms_demo/venv/bin/python manage.py seed_demo_data
+StandardOutput=append:/home/multihost/hrms_demo/logs/seed.log
+StandardError=append:/home/multihost/hrms_demo/logs/seed.log
+TimeoutStartSec=1800

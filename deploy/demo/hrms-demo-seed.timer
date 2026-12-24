@@ -1,0 +1,29 @@
+# Optional. Rebuilds the demo's data every night, so a visitor who deleted
+# half the employees yesterday does not greet tomorrow's visitor with the
+# wreckage.
+#
+# NOT enabled by the runbook. Look at the demo first, decide you like the
+# dataset, then:
+#     sudo systemctl enable --now hrms-demo-seed.timer
+#
+# Anyone signed in when it fires keeps their session -- the user rows are
+# recreated with the same usernames and the same password -- but the page
+# they were looking at may refer to a record that no longer exists. 03:30
+# is chosen to be well clear of the live site's nightly backup window and
+# of any sensible working hour.
+
+[Unit]
+Description=Nightly rebuild of the hrms_demo dataset
+Requires=hrms-demo-seed.service
+
+[Timer]
+OnCalendar=*-*-* 03:30:00
+# If the box was asleep or busy at 03:30, run it when it next can rather
+# than skipping a whole day.
+Persistent=true
+# Up to 10 minutes of jitter, so this never starts in the same second as
+# whatever else a shared server does at half past three.
+RandomizedDelaySec=600
+
+[Install]
+WantedBy=timers.target

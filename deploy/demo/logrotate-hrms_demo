@@ -1,0 +1,17 @@
+# Optional. Keeps the demo's own log files from growing without limit.
+#
+#   sudo cp deploy/demo/logrotate-hrms_demo /etc/logrotate.d/hrms_demo
+#
+# Touches only files under /home/multihost/hrms_demo/logs/, so no other
+# project's logs are affected. The live site logs to journald and is not
+# covered by, or affected by, this file.
+
+/home/multihost/hrms_demo/logs/*.log {
+    weekly
+    rotate 4
+    missingok
+    notifempty
+    compress
+    delaycompress
+    copytruncate
+}

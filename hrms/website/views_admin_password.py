@@ -181,6 +181,15 @@ def admin_password_reset(request):
 
 
 def _perform_reset(request):
+    # Same reason as change_password: the demo's logins are shared and
+    # published, and a Super Admin visitor resetting another role's
+    # password locks out everyone who arrives after them. Checked before
+    # anything is looked up, so the demo never reports a password as
+    # changed when it was not. See website/utils/demo_guard.py.
+    from .utils.demo_guard import demo_refuses_credential_change
+    if demo_refuses_credential_change(request):
+        return redirect(reverse("admin-password-reset"))
+
     account_id = (request.POST.get("account") or "").strip()
     if not account_id.isdigit():
         raise Http404("No account selected.")

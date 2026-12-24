@@ -1,0 +1,51 @@
+# Demo instance of HRMS. Everything here is named hrms-demo / hrms_demo so
+# it cannot be confused with, or collide with, the live hrms_prod units.
+#
+# Installed by DEMO_DEPLOYMENT.md:
+#   sudo cp deploy/demo/hrms-demo-gunicorn.service /etc/systemd/system/
+#
+# Differences from hrms-prod-gunicorn.service, all deliberate:
+#
+#   * Binds a unix socket, not 127.0.0.1:8026. A port has to be chosen and
+#     then kept clear forever on a box shared with other projects; a socket
+#     under this unit's own RuntimeDirectory cannot clash with anything.
+#   * Group=www-data, with --umask 007, so nginx can connect to that socket
+#     and nothing else on the machine can. The live unit has no socket to
+#     share, so it stays Group=multihost.
+#   * Logs to files rather than journald, because the demo's logs are
+#     disposable and keeping them out of the shared journal keeps
+#     `journalctl -u hrms-prod-gunicorn` readable.
+#   * Two workers, not three. A demo serves a handful of curious visitors,
+#     not a company.
+#
+# There is no hrms-demo-celery or hrms-demo-celerybeat on purpose. Scheduled
+# jobs live in the database (CELERY_BEAT_SCHEDULER = DatabaseScheduler), so
+# a freshly seeded demo has none, and only two places in the application
+# enqueue a task at all. A worker would be a moving part with nothing to do
+# that could still mutate demo data mid-visit.
+
+[Unit]
+Description=hrms_demo Django app (gunicorn) -- PUBLIC DEMO, generated data
+After=network.target postgresql.service
+Wants=postgresql.service
+
+[Service]
+User=multihost
+Group=www-data
+WorkingDirectory=/home/multihost/hrms_demo/hrms
+RuntimeDirectory=hrms-demo
+RuntimeDirectoryMode=0750
+ExecStart=/home/multihost/hrms_demo/venv/bin/gunicorn hrms.wsgi:application \
+    --bind unix:/run/hrms-demo/gunicorn.sock \
+    --umask 007 \
+    --worker-class gthread \
+    --workers 2 \
+    --threads 4 \
+    --timeout 300 \
+    --access-logfile /home/multihost/hrms_demo/logs/access.log \
+    --error-logfile /home/multihost/hrms_demo/logs/error.log
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,33 @@
+{% comment %}
+The demo banner. Included directly after <body> in base2.html (the app
+shell), auth/_auth_shell.html (the password-reset pages) and
+auth/login.html (which predates the shell and carries its own markup) --
+between them, every page a visitor can reach.
+
+Renders nothing at all unless DEMO_MODE is on, via the `demo_mode` context
+processor. That makes it a canary as well as a label: on the live site this
+file is inert, so if the bar ever appears there, that instance's .env has
+DEMO_MODE set -- which also means `seed_demo_data` would be willing to run
+and delete real records. Seeing it in the wrong place is a config
+emergency, not a cosmetic bug.
+
+Styles are inline rather than in a stylesheet on purpose: the banner has to
+be visible even if collectstatic has not been run yet, which during a first
+deployment is exactly when somebody is poking at an unfamiliar instance and
+most needs to know which one it is.
+{% endcomment %}
+{% if demo_mode %}
+<div role="status" aria-live="polite" style="
+     position:relative; z-index:1080;
+     background:linear-gradient(90deg,#b45309,#d97706);
+     color:#fff; padding:.5rem 1rem; font-size:.8125rem; line-height:1.4;
+     text-align:center; font-weight:600; letter-spacing:.01em;
+     box-shadow:0 1px 3px rgba(0,0,0,.2);">
+  <span aria-hidden="true" style="margin-right:.35rem;">&#9888;</span>
+  DEMO SITE &mdash; sample data only.
+  <span style="font-weight:400;">
+    Everything here is generated and is wiped and rebuilt regularly.
+    Nothing you change is real, and no real employee's details are shown.
+  </span>
+</div>
+{% endif %}

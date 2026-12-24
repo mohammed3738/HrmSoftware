@@ -5,8 +5,12 @@
 **Live domain this sits beside:** `hrms.zacoinfotech.com` — **not touched by any step in this guide**
 **Stack:** nginx → gunicorn (unix socket) → Django 5.2 · PostgreSQL · generated data
 
-This installs a second, independent copy of HRMS whose database is filled
-with generated people. A visitor can sign in as any role, click everything,
+This installs an additional, independent copy of HRMS whose database is
+filled with generated people. It is not the first extra instance on this
+server -- `hrms_staging` already runs alongside `hrms_prod`, with its own
+folder, services and Redis databases -- so the pattern is proven here. The
+demo differs from staging in two ways that matter: its data is generated
+rather than real, and it is open to the public. A visitor can sign in as any role, click everything,
 break anything, and the only consequence is that the next nightly rebuild
 tidies up after them.
 
@@ -31,6 +35,13 @@ Nothing in the right-hand column overlaps with anything in the left. That
 is the whole safety design — there is no shared file, service, socket,
 database, role, port, Redis database, cookie name or log.
 
+> Also on this server: **`hrms_staging`** (`/home/multihost/hrms_staging`,
+> services `hrms-staging-*`, Redis 12 and 13) and roughly twenty unrelated
+> gunicorn services. None of them is touched by any step in this guide. The
+> demo's numbers below were chosen after checking what was already taken --
+> see Step 2, and do the same if you add a fourth instance, because Redis
+> only has 16 databases and four are now in use.
+
 | Piece | Live (`hrms_prod`) | Demo (`hrms_demo`) |
 |---|---|---|
 | Domain | `hrms.zacoinfotech.com` | `demo.hrms.zacoinfotech.com` |
@@ -45,8 +56,8 @@ database, role, port, Redis database, cookie name or log.
 | Celery worker | `hrms-prod-celery` | *none — see below* |
 | Celery beat | `hrms-prod-celerybeat` | *none — see below* |
 | Reseed timer | *none* | `hrms-demo-seed.timer` (optional, off by default) |
-| Redis (broker) | database `10` | database `12` |
-| Redis (cache) | database `11` | database `13` |
+| Redis (broker) | database `10` | database `14` |
+| Redis (cache) | database `11` | database `15` |
 | nginx site | `/etc/nginx/sites-available/hrms_prod` | `/etc/nginx/sites-available/hrms_demo` |
 | Static files | `hrms_prod/hrms/staticfiles` | `hrms_demo/hrms/staticfiles` |
 | Uploads | `hrms_prod/hrms/media` | `hrms_demo/hrms/media` |
@@ -147,9 +158,14 @@ ls /etc/nginx/sites-available/hrms_demo 2>/dev/null
 # Is the database name free? Should print nothing.
 sudo -u postgres psql -tAc "SELECT datname FROM pg_database WHERE datname='hrms_demo_db'"
 
-# Are Redis databases 12 and 13 free? Both should print 0 keys.
-redis-cli -n 12 dbsize
-redis-cli -n 13 dbsize
+# Are Redis databases 14 and 15 free? Both should print 0 keys.
+# This box already runs hrms_prod (10/11) and hrms_staging (12/13), so do
+# not assume -- check, and check who declares them, not just who has keys
+# in them right now. An idle instance still owns its number.
+redis-cli -n 14 dbsize
+redis-cli -n 15 dbsize
+grep -rln "6379/1[45]" /home/multihost/*/hrms/.env 2>/dev/null
+redis-cli info keyspace
 
 # The live site, for comparison. Leave it exactly as it is.
 systemctl is-active hrms-prod-gunicorn
@@ -162,9 +178,11 @@ systemctl is-active hrms-prod-gunicorn
 reuse it (Step 6 is safe to re-run) or drop it first with
 `sudo -u postgres dropdb hrms_demo_db`.
 
-**If Redis 12 or 13 is not empty:** another project is using them. Pick two
-free numbers between 0 and 15 and change the two `redis://` lines in Step 5's
-`.env` to match.
+**If Redis 14 or 15 is not empty, or the `grep` names a file:** another
+instance has taken them. Pick two numbers that neither `info keyspace` nor
+the `grep` mentions, and change the two `redis://` lines in
+`deploy/demo/env.demo.example` **before** Step 5 copies it. Redis has 16
+databases and this server is already using four of them.
 
 ---
 

@@ -382,8 +382,13 @@ python manage.py seed_demo_data
   employees......................... 120
   attendance rows................... 46838
   payroll records................... 480
-Demo data rebuilt: 48502 rows across 24 kinds of record.
+  auto-provisioned logins removed... 113
+Demo data rebuilt: 48590 rows across 25 kinds of record.
 ```
+
+The totals shift a little day to day, because the dates are generated
+relative to today and a different anchor date catches a different number of
+working days. The per-kind counts above are stable.
 
 It takes a couple of minutes, most of it the attendance rows.
 

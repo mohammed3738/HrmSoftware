@@ -229,9 +229,25 @@
       <ul class="team-absence-list list-unstyled mb-0" data-atlas-more="4" aria-label="Today's absences across all companies">
         {% for row in absent_employees_today %}
         <li class="personal-line">
+          {% comment %}
+            The company belongs on this line because the card's heading
+            promises "All companies": with several companies listed, a name
+            and a department alone do not say whose employee this is. The
+            admin dashboard's version of the same card has always had a
+            Company column (templates/d/f.html); this one lost it in the
+            card redesign and nobody noticed, because the only test that
+            checked looked for a <th> that a card list does not have.
+
+            short_name rather than name, matching the admin table, because
+            the line is ellipsised at card width.
+          {% endcomment %}
           <div class="company-absence-person">
             <strong title="{{ row.employee.first_name }} {{ row.employee.last_name }}">{{ row.employee.first_name }} {{ row.employee.last_name }}</strong>
-            <small title="{{ row.employee.department|default:'Department unassigned' }}">{{ row.employee.department|default:"Department unassigned" }}</small>
+            {% with co=row.employee.company %}
+            <small title="{% if co %}{{ co.name }} &middot; {% endif %}{{ row.employee.department|default:'Department unassigned' }}">
+              {% if co %}{{ co.short_name|default:co.name }} &middot; {% endif %}{{ row.employee.department|default:"Department unassigned" }}
+            </small>
+            {% endwith %}
           </div>
         </li>
         {% empty %}<li class="text-muted py-2">Nobody is absent today</li>{% endfor %}

@@ -14,7 +14,7 @@ class DashboardAllCompaniesTest(TestCase):
     def setUp(self):
         self.today = timezone.localdate()
         self.home = Company.objects.create(short_name="HOME", name="Home Co", phone="1", email="h@t.com", address="A")
-        self.other = Company.objects.create(short_name="OTH", name="Other Co", phone="1", email="o@t.com", address="A")
+        self.other = Company.objects.create(short_name="OTHER", name="Other Co", phone="1", email="o@t.com", address="A")
         for c in (self.home, self.other):
             PayrollSettings.objects.create(company=c, weekend_days="sun")
         # In the other company: absent today (no punch), birthday today.
@@ -37,7 +37,17 @@ class DashboardAllCompaniesTest(TestCase):
         self.assertIn("OTH1", names)
         self.assertContains(resp, "Absent Today")
         self.assertContains(resp, "Faraway")
-        self.assertContains(resp, "<th>Company</th>", html=True)
+        # Which company they belong to, not merely that a column heading
+        # exists. This used to assert `<th>Company</th>`, which only the
+        # admin dashboard's table layout has -- the employee dashboard is a
+        # card list, so the assertion failed there for a layout reason
+        # while the employee dashboard genuinely did omit the company.
+        #
+        # Asserting the value rather than the header is also the stronger
+        # test: a <th> proves a column was declared, not that anything was
+        # rendered into it. The short_name is distinctive enough that the
+        # OTH1 employee code cannot satisfy this by accident.
+        self.assertContains(resp, self.other.short_name)
 
     def test_employee_sees_other_companies(self):
         self.assert_sees_other_company(self.login("Employee").get(reverse("employee-dashboard")))

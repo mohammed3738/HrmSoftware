@@ -81,7 +81,7 @@ class Command(BaseCommand):
             raise CommandError(
                 "Refusing to run: this instance is not a demo.\n"
                 "\n"
-                "DEMO_MODE is not set, so settings.DEMO_MODE is False. This "
+                "DEMO_MODE is not turned on, so settings.DEMO_MODE is False. This "
                 "command deletes every employee, attendance row, payslip and "
                 "leave record in the database it is pointed at, so it only "
                 "runs where that is the intended outcome.\n"

@@ -395,17 +395,53 @@ wrong directory. Run `pwd` — it must be `/home/multihost/hrms_demo/hrms`.
 **If it says "does not look like a demo database":** `DB_NAME` in `.env` is
 not `hrms_demo_db`. Fix it, do not use `--i-know-what-i-am-doing`.
 
-**Now prove the gate protects the live site.** This must fail:
+**Now prove the gate works.** Three checks. None of them goes anywhere near
+the live database — an earlier draft of this runbook told you to run the
+seeder from `/home/multihost/hrms_prod/hrms` and watch it refuse, which
+would have been betting the live database on the gate being correct. These
+checks prove the same thing without making that bet.
+
+First, the flag check, with the flag forced off for one command. `.env` is
+loaded without overriding the environment, so a variable set on the command
+line wins:
 
 ```bash
-cd /home/multihost/hrms_prod/hrms
-/home/multihost/hrms_demo/venv/bin/python manage.py seed_demo_data
+cd /home/multihost/hrms_demo/hrms
+DEMO_MODE=false python manage.py seed_demo_data
 ```
 
 **Success here means an error:** `Refusing to run: this instance is not a
-demo.` followed by the live database name. Nothing is deleted. If this
-command *succeeds*, stop immediately — the live `.env` contains `DEMO_MODE`
-and must have it removed.
+demo.` naming `hrms_demo_db` and the demo's `.env`. The demo data you just
+seeded is untouched — there is nothing to re-run.
+
+Second, the database-name check, with the flag on and a database name that
+is not a demo's. That name does not exist, so even a broken gate could not
+reach real data:
+
+```bash
+DEMO_MODE=true DB_NAME=not_a_demo_db python manage.py seed_demo_data
+```
+
+**Success here means an error:** `Refusing to run: DEMO_MODE is set, but the
+database does not look like a demo database.` naming `not_a_demo_db`. Both
+refusals happen before any database connection is opened, which is why a
+name that does not exist gives you the refusal and not a connection error.
+
+Third, confirm the live and staging configs cannot satisfy the first check.
+This reads two files and changes nothing:
+
+```bash
+grep -c DEMO_MODE /home/multihost/hrms_prod/hrms/.env
+grep -c DEMO_MODE /home/multihost/hrms_staging/hrms/.env
+```
+
+**Success:** `0` from both. `0` means those instances' `settings.DEMO_MODE`
+is `False`, so the seeder refuses there for exactly the reason it just
+refused above, and no banner can appear on either site.
+
+**If either prints anything other than 0,** stop. That instance has the demo
+flag in its config: it will be showing a `DEMO SITE` banner, and the seeder
+would run there. Remove the line from that `.env` — do not work around it.
 
 ---
 

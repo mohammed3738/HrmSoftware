@@ -16,7 +16,7 @@ from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
-from .models import Employee, CompOffRequest, AuditLog
+from .models import Employee, Branch, CompOffRequest, AuditLog
 from .services.audit import log_audit
 from .services.compoff_verification import (
     verification_requests, verification_error, verification_required,
@@ -86,6 +86,7 @@ def history(request, kind, pk=None, approval_mode=False, verification_mode=False
     # scope filter, so it can only ever narrow what this reader may already
     # see -- typing a stranger's name finds nothing rather than finding them.
     search = (request.GET.get("q") or "").strip()
+    branch_id = request.GET.get("branch", "").strip()
 
     def records_for(key, all_statuses=False):
         label, records, day = groups[key]
@@ -115,6 +116,8 @@ def history(request, kind, pk=None, approval_mode=False, verification_mode=False
                 | Q(**{person_field + "__last_name__icontains": term})
                 | Q(**{person_field + "__employee_code__icontains": term})
             )
+        if branch_id:
+            records = records.filter(**{person_field + "__branch_id": branch_id})
         if first:
             if key == "leave":
                 records = records.filter(start_date__lte=last, end_date__gte=first)
@@ -122,7 +125,7 @@ def history(request, kind, pk=None, approval_mode=False, verification_mode=False
                 records = records.filter(from_date__lte=last).filter(Q(to_date__gte=first) | Q(to_date__isnull=True, from_date__gte=first))
             else:
                 records = records.filter(**{("requested_at__date" if key == "profile" else day) + "__range": (first, last)})
-        related = [person_field + "__reporting_person", person_field + "__manager"]
+        related = [person_field + "__reporting_person", person_field + "__manager", person_field + "__branch"]
         if key == "leave":
             # The row shows who is covering and whether they agreed, so the
             # handover person is fetched with the page rather than one query
@@ -155,6 +158,7 @@ def history(request, kind, pk=None, approval_mode=False, verification_mode=False
         "kind": kind, "label": groups[kind][0], "focused": pk is not None,
         "scope": scope, "has_reports": reports.exists(), "can_view_all": can_all,
         "status": status, "month": month, "verification": verification, "search": search,
+        "branch_id": branch_id, "branches": Branch.objects.order_by("branch_name"),
         "types": [(key, group[0]) for key, group in groups.items()], "page": page,
         "approval_mode": approval_mode, "verification_mode": verification_mode,
         "page_title": "Comp-off verification" if verification_mode else ("My Approvals" if approval_mode else "Request history"),
@@ -166,7 +170,7 @@ def export_requests(groups):
     response["Content-Disposition"] = 'attachment; filename="request-history.csv"'
     response.write("\ufeff")
     writer = csv.writer(response)
-    writer.writerow(["Type", "ID", "Employee", "Code", "Department", "Reporting to", "Manager", "Start", "End", "Start time", "End time", "Days", "Status", "Reason", "Decision by", "Decision at", "Remarks", "Verification", "Verified by", "Verified at", "Verification remarks"])
+    writer.writerow(["Type", "ID", "Employee", "Code", "Department", "Reporting to", "Manager", "Start", "End", "Start time", "End time", "Days", "Status", "Reason", "Decision by", "Decision at", "Remarks", "Verification", "Verified by", "Verified at", "Verification remarks", "Branch"])
     def safe(value):
         text = str(value) if value is not None else ""
         return "'" + text if text.lstrip().startswith(("=", "+", "-", "@")) or text.startswith(("\t", "\r", "\n")) else text
@@ -186,7 +190,8 @@ def export_requests(groups):
                 getattr(record, "start_time", getattr(record, "new_in_time", "")), getattr(record, "end_time", getattr(record, "new_out_time", "")),
                 getattr(record, "total_days", getattr(record, "count", "")), record.status, getattr(record, "reason", ""), actor or "",
                 getattr(record, "decided_at", None) or (event.created_at if event else ""), getattr(record, "decision_note", "") or getattr(record, "rejection_reason", "") or ((event.changes or {}).get("remark", {}).get("new", "") if event else ""),
-                getattr(record, "verification_status", ""), getattr(record, "verified_by", "") or "", getattr(record, "verified_at", ""), getattr(record, "verification_note", "")]))
+                getattr(record, "verification_status", ""), getattr(record, "verified_by", "") or "", getattr(record, "verified_at", ""), getattr(record, "verification_note", ""),
+                person.branch or ""]))
     return response
 
 

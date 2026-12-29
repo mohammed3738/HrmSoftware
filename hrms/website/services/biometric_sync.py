@@ -556,7 +556,7 @@ def reported_days(from_date, to_date):
     )
 
 
-def mark_unrecorded_days(from_date, to_date, employees=None):
+def mark_unrecorded_days(from_date, to_date, employees=None, require_reported=True):
     """Fill in the days the sync used to leave blank.
 
     The punch pass only ever writes a row for a day it can derive an
@@ -586,7 +586,11 @@ def mark_unrecorded_days(from_date, to_date, employees=None):
         (see reported_days). An absence IS a pay question, and if the agent
         is not running, the device is offline or the network is down, no
         punches arrive -- marking the whole company absent would quietly
-        take a day's pay from everyone.
+        take a day's pay from everyone. require_reported=False turns this
+        guard off: use it only when the absence is already known for a fact
+        from something other than punch data (e.g. backfilling the gap
+        between an employee's date_of_joining and the day their record was
+        actually created), never for a routine sync.
 
     Both stop at yesterday. A day still running is not an absence yet -- a
     night employee punches in at 21:45 -- and there is nothing to gain by
@@ -608,10 +612,14 @@ def mark_unrecorded_days(from_date, to_date, employees=None):
         days.append(day)
         day += datetime.timedelta(days=1)
 
-    # Absences are allowed only on the days the machine actually reported.
-    absence_allowed = {
-        day for day in reported_days(from_date, last_day) if from_date <= day <= last_day
-    }
+    # Absences are allowed only on the days the machine actually reported,
+    # unless the caller already knows the absence for a fact.
+    if require_reported:
+        absence_allowed = {
+            day for day in reported_days(from_date, last_day) if from_date <= day <= last_day
+        }
+    else:
+        absence_allowed = set(days)
 
     people = employees
     if people is None:

@@ -599,7 +599,7 @@ systemctl is-active hrms-prod-gunicorn hrms-prod-celery hrms-prod-celerybeat
    `DEMO_MODE` in it. Remove that line and `sudo systemctl restart
    hrms-prod-gunicorn` immediately.
 4. prints roughly `website.employee 120`, `website.attendance 46838`,
-   `website.payrollrecord 480`, `website.fieldduty 135`
+   `website.payrollrecord 480`, `website.fieldduty 111`
 5. prints `active` three times
 
 Then open `https://demo.hrms.zacoinfotech.com/` in a browser, click a login

@@ -4150,6 +4150,29 @@ def employee_change_request_detail(request, pk):
     })
 
 
+def _backfill_gap_before_record_creation(employee):
+    """A new employee's record is often entered a few days late (HR creates
+    it on 7 Apr for someone who joined on 5 Apr). date_of_joining already
+    gates every other day-of-joining check in the system, so without this
+    the two missed days between joining and record-creation are simply
+    never given a row: not Present, not Absent, just absent from the
+    attendance list entirely. Backfill them now, the one moment the gap is
+    knowable, rather than leaving it for someone to notice later.
+
+    Safe to call unconditionally: mark_unrecorded_days() already skips days
+    that have a row, days before date_of_joining, and days from today
+    onward."""
+    if not employee.date_of_joining:
+        return
+    from .services.biometric_sync import mark_unrecorded_days
+    yesterday = date.today() - timedelta(days=1)
+    if employee.date_of_joining > yesterday:
+        return
+    mark_unrecorded_days(
+        employee.date_of_joining, yesterday, employees=[employee], require_reported=False,
+    )
+
+
 @login_required
 @create_or_edit_required(
     "employee_records",
@@ -4261,6 +4284,7 @@ def create_or_edit_employee(request, employee_id=None):
                     else:
                         log_audit(request.user, AuditLog.Action.EMPLOYEE_CREATED, emp_obj,
                                    summary=f"Created employee record for {emp_obj}")
+                        _backfill_gap_before_record_creation(emp_obj)
 
                     messages.success(
                         request,

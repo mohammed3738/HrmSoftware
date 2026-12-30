@@ -9,9 +9,11 @@ that pre-existing override endpoint.
 
 Run with: python manage.py test website.tests.test_attendance_register
 """
+import io
 from datetime import date
 from decimal import Decimal
 
+import openpyxl
 from django.contrib.auth.models import User, Group
 from django.test import TestCase, Client
 from django.test.utils import CaptureQueriesContext
@@ -287,6 +289,64 @@ class AttendanceRegisterTest(TestCase):
 
         absent_att.refresh_from_db()
         self.assertTrue(absent_att.status_overridden)
+
+
+class AttendanceRegisterExportTest(TestCase):
+    """The Excel export must carry the same Leave Balance summary columns
+    (Opening/Leave Taken/Late/Comp Off/LWP/Paid Days/Total Days/Closing
+    Balance/Leave Balance) and Emp Code / Late Deduction shown on screen --
+    these used to be left out, so the download looked like a different,
+    poorer report than the page it came from."""
+
+    def setUp(self):
+        AttendanceRegisterTest.setUp(self)
+
+    def export(self):
+        resp = self.client.get(reverse("attendance-register-export"), {
+            "period": "2026-03-31", "company_id": self.company.id,
+        })
+        self.assertEqual(resp.status_code, 200)
+        wb = openpyxl.load_workbook(io.BytesIO(resp.content))
+        ws = wb.active
+        header = [cell.value for cell in ws[1]]
+        row = [cell.value for cell in ws[2]]
+        return dict(zip(header, row))
+
+    def test_the_summary_columns_are_present(self):
+        values = self.export()
+        for column in (
+            "Emp Code", "Opening", "Leave Taken", "Late", "Comp Off", "LWP",
+            "Paid Days", "Total Days", "Closing Balance", "Leave Balance",
+            "Branch", "Department", "Late Deduction",
+        ):
+            self.assertIn(column, values, f"{column} column is missing from the export")
+
+    def test_the_summary_values_match_the_leavebalance_row(self):
+        values = self.export()
+        self.assertEqual(values["Emp Code"], "AREG1")
+        self.assertEqual(float(values["Opening"]), 2.00)
+        self.assertEqual(float(values["Leave Taken"]), 1.50)
+        self.assertEqual(values["Late"], 6)
+        self.assertEqual(float(values["Closing Balance"]), 3.00)
+        self.assertEqual(float(values["Leave Balance"]), 3.00)
+        self.assertEqual(values["Branch"], "HQ")
+        self.assertEqual(values["Department"], "IT")
+
+    def test_late_deduction_matches_the_on_screen_value(self):
+        self.lb.late = 11  # (11-5)//3 = 2, same formula the page uses
+        self.lb.save(update_fields=["late"])
+        values = self.export()
+        self.assertEqual(values["Late Deduction"], 2)
+
+    def test_an_employee_with_no_leavebalance_row_exports_zeros_not_a_crash(self):
+        Employee.objects.create(
+            company=self.company, branch=self.branch, first_name="No", last_name="Balance",
+            employee_code="AREG_NOLB", date_of_joining=date(2020, 1, 1), status="Active",
+        )
+        resp = self.client.get(reverse("attendance-register-export"), {
+            "period": "2026-03-31", "company_id": self.company.id,
+        })
+        self.assertEqual(resp.status_code, 200)
 
 
 class AttendanceRegisterSearchSortTest(TestCase):

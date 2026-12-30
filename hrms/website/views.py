@@ -7663,9 +7663,12 @@ def attendance_register_export_excel(request):
     from openpyxl.styles import Font, PatternFill
     header_font = Font(bold=True, color="FFFFFF")
     header_fill = PatternFill("solid", fgColor="1F4E79")
-    fixed_headers = ["Employee Name", "Branch", "Department"]
+    fixed_headers = [
+        "Emp Code", "Employee Name", "Opening", "Leave Taken", "Late", "Comp Off", "LWP",
+        "Paid Days", "Total Days", "Closing Balance", "Leave Balance", "Branch", "Department",
+    ]
     day_headers = [col['date'].strftime("%d %b") for col in day_columns]
-    headers = fixed_headers + day_headers
+    headers = fixed_headers + day_headers + ["Late Deduction"]
     ws.append(headers)
     for cell in ws[1]:
         cell.font = header_font
@@ -7674,9 +7677,29 @@ def attendance_register_export_excel(request):
     attendance_lookup = {(a.employee_id, a.date): a for a in Attendance.objects.filter(
         employee_id__in=[e.id for e in employees_list], date__gte=from_date, date__lte=to_date
     )}
+    lb_lookup = {
+        lb.employee_id: lb
+        for lb in LeaveBalance.objects.filter(
+            employee_id__in=[e.id for e in employees_list],
+            period_from_date=from_date, period_to_date=to_date,
+        )
+    }
     for employee in employees_list:
+        lb = lb_lookup.get(employee.id)
+        late_count = lb.late if lb else 0
+        late_deduction = (late_count - 5) // 3 if late_marks_affect_lwp and late_count > 5 else 0
         line = [
+            employee.employee_code or "",
             f"{employee.first_name} {employee.last_name}".strip(),
+            lb.opening_balance if lb else Decimal("0.00"),
+            lb.leave_taken if lb else Decimal("0.00"),
+            lb.late if lb else 0,
+            lb.compoff if lb else Decimal("0.00"),
+            lb.leave_without_pay if lb else Decimal("0.00"),
+            lb.number_of_days_present if lb else Decimal("0.00"),
+            lb.total_number_of_days if lb else 0,
+            lb.closing_balance if lb else Decimal("0.00"),
+            lb.final_leave_balance if lb else Decimal("0.00"),
             employee.branch.branch_name if employee.branch else "",
             employee.department or "",
         ]
@@ -7694,13 +7717,15 @@ def attendance_register_export_excel(request):
                 hours_value, minutes_value = divmod(total_minutes, 60)
                 hours = f"{hours_value} hrs" if not minutes_value else f"{hours_value} hrs {minutes_value} mins"
             line.append(f"In: {in_time}\nOut: {out_time}\nWorking: {hours}")
+        line.append(late_deduction)
         ws.append(line)
 
+    fixed_count = len(fixed_headers)
     for col_idx, header in enumerate(headers, start=1):
         letter = ws.cell(row=1, column=col_idx).column_letter
-        ws.column_dimensions[letter].width = 24 if col_idx > 3 else (28 if col_idx == 1 else 20)
+        ws.column_dimensions[letter].width = 24 if col_idx > fixed_count else (28 if col_idx == 2 else 14)
     from openpyxl.styles import Alignment
-    for row in ws.iter_rows(min_row=2, min_col=4):
+    for row in ws.iter_rows(min_row=2, min_col=fixed_count + 1, max_col=fixed_count + len(day_headers)):
         for cell in row:
             cell.alignment = Alignment(wrap_text=True, vertical="top")
 
